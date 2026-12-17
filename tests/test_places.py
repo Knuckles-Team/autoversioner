@@ -265,3 +265,25 @@ def test_malformed_manifest_is_refused_and_named(make, name, content):
     with pytest.raises(AutoversionerError) as err:
         detect(make({name: content}))
     assert err.value.code == "malformed"
+
+
+# spec: AUTOVERSIONER-ENGINE-R001.2
+def test_maturin_project_takes_its_version_from_the_root_cargo_package(make):
+    root = make(
+        {
+            "pyproject.toml": '[build-system]\nrequires = ["maturin>=1"]\nbuild-backend = "maturin"\n\n[project]\nname = "engine"\ndynamic = ["version"]\n\n[tool.maturin]\nmanifest-path = "crates/py/Cargo.toml"\n',
+            "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n\n[package]\nname = "engine-root"\nversion = "3.3.5"\n',
+            "crates/py/Cargo.toml": '[package]\nname = "engine-py"\nversion = "0.1.0"\n',
+            "crates/in-step/Cargo.toml": '[package]\nname = "in-step"\nversion = "3.3.5"\n',
+            "uv.lock": 'version = 1\n\n[[package]]\nname = "engine"\nversion = "3.3.5"\nsource = { editable = "." }\n',
+        }
+    )
+    project = detect(root)
+    assert (project.ecosystem, project.source_kind, project.version) == ("python", "cargo-package", "3.3.5")
+    assert any("keep their own version" in note for note in project.notes)
+    assert check(root).ok
+    bump(root, "minor")
+    assert 'version = "3.4.0"' in read(root, "Cargo.toml") and 'version = "3.4.0"' in read(root, "crates/in-step/Cargo.toml")
+    assert 'version = "0.1.0"' in read(root, "crates/py/Cargo.toml")
+    assert 'version = "3.4.0"' in read(root, "uv.lock")
+    assert check(root).ok

@@ -256,6 +256,8 @@ def _cargo(tree: Tree, base: str, role: str, notes: list[str]) -> tuple[list[Slo
             slots.append(slot)
         members[str(package["name"])] = path
     manifests: list[tuple[str, _Toml]] = [(path, root)]
+    own = slots[0].found if slots else None
+    independent: list[str] = []
     if isinstance(workspace, dict):
         patterns = [str(m) for m in workspace.get("members", [])]
         excluded = [str(m) for m in workspace.get("exclude", [])]
@@ -272,11 +274,15 @@ def _cargo(tree: Tree, base: str, role: str, notes: list[str]) -> tuple[list[Slo
                 inherit = isinstance(pkg.get("version"), dict) and pkg["version"].get("workspace") is True
                 if inherit:
                     members[str(pkg["name"])] = rel
+                elif isinstance(pkg.get("version"), str) and own is not None and pkg["version"] != own:
+                    independent.append(rel)
                 elif isinstance(pkg.get("version"), str):
                     slot = member.version_slot(("package", "version"), "cargo-toml", "mirror", "semver")
                     if slot:
                         slots.append(slot)
                         members[str(pkg["name"])] = rel
+    if independent:
+        notes.append(f"{len(independent)} workspace member(s) keep their own version and are not managed (for example {independent[0]}); declare one with [[manifest]] to manage it")
     # path dependencies on a member carry their own version string
     dep_tables = ("dependencies", "dev-dependencies", "build-dependencies")
     for manifest_path, manifest in manifests:
@@ -448,6 +454,7 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
     source_kind = ""
     name: str | None = None
     ecosystem = ""
+    maturin = False
     project_table = py.data.get("project") if py else None
     if py and isinstance(project_table, dict):
         raw_name = project_table.get("name")
@@ -459,6 +466,8 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
         if isinstance(static, str):
             source = py.version_slot(("project", "version"), "pyproject", "source", "pep440")
             source_kind, ecosystem = "pyproject-static", "python"
+        elif "version" in dynamic and "maturin" in py.data.get("tool", {}) and "setuptools" not in py.data.get("tool", {}):
+            maturin = True
         elif "version" in dynamic:
             source = _attr_source(tree, py)
             source_kind = "setuptools-file" if source.kind == "version-file" else "setuptools-attr"
@@ -477,6 +486,8 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
             workspace = bool(cargo_data and "workspace" in cargo_data and "version" in cargo_data.get("workspace", {}).get("package", {}))
             source_kind, ecosystem = ("cargo-workspace" if workspace else "cargo-package"), "cargo"
             name = cargo_name
+            if maturin:
+                ecosystem, name = "python", str(project_table.get("name") or cargo_name)
     if source is None:
         raise AutoversionerError("no-source", "no static or setuptools-dynamic version found in pyproject.toml, package.json or Cargo.toml")
     slots = [source]
