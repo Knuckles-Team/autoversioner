@@ -1,16 +1,34 @@
-#!/usr/bin/env python
-# coding: utf-8
-from autoversioner.version import __version__, __author__, __credits__
-from autoversioner.autoversioner import autoversioner, main
+"""autoversioner: one version tool for one repository, standard library only."""
 
-"""
-autoversioner
+from autoversioner.errors import AutoversionerError
+from autoversioner.model import Change, CheckReport, Edit, Place, PlaceState, Plan, Project, Receipt
+from autoversioner.plan import apply, bump, check, detect, plan, tag_current
+from autoversioner.ranges import contract_range, plan_range, rewrite_requirement
+from autoversioner.refs import Reference, admits, new_spec, references
+from autoversioner.version import Version
 
-This handy module with auto increment the version and save that to a JSON or .env file
-"""
-
-__version__ = __version__
-__author__ = __author__
-__credits__ = __credits__
-
-__all__ = ["autoversioner", "main"]
+__all__ = [
+    "AutoversionerError",
+    "Change",
+    "CheckReport",
+    "Edit",
+    "Place",
+    "PlaceState",
+    "Plan",
+    "Project",
+    "Receipt",
+    "Reference",
+    "Version",
+    "admits",
+    "new_spec",
+    "references",
+    "apply",
+    "bump",
+    "check",
+    "contract_range",
+    "detect",
+    "plan",
+    "plan_range",
+    "rewrite_requirement",
+    "tag_current",
+]

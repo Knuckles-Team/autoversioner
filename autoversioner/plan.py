@@ -1,0 +1,251 @@
+"""check, plan, apply, bump: plan in memory, verify the result in memory, then write all or nothing."""
+
+from __future__ import annotations
+
+import contextlib
+import datetime
+import hashlib
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+from autoversioner import git
+from autoversioner.detect import Inspection, Slot, inspect
+from autoversioner.errors import AutoversionerError
+from autoversioner.model import Change, CheckReport, Edit, Place, PlaceState, Plan, Project, Receipt
+from autoversioner.tree import DiskTree, OverlayTree, Tree
+from autoversioner.version import PARTS, Version, same_version
+
+
+def _tree(root: str | Path | Tree) -> Tree:
+    return root if isinstance(root, Tree) else DiskTree(root)
+
+
+def _label(tree: Tree) -> str:
+    return str(tree.root) if isinstance(tree, DiskTree) else "."
+
+
+def detect(root: str | Path) -> Project:
+    tree = _tree(root)
+    return _with_root(inspect(tree).project, tree)
+
+
+def _with_root(project: Project, tree: Tree) -> Project:
+    from dataclasses import replace
+
+    return replace(project, root=_label(tree))
+
+
+def check(root: str | Path) -> CheckReport:
+    tree = _tree(root)
+    return _report(inspect(tree))
+
+
+def _report(found: Inspection) -> CheckReport:
+    states: list[PlaceState] = []
+    by_place: dict[tuple[str, str, str], list[Slot]] = {}
+    for slot in found.slots:
+        by_place.setdefault((slot.path, slot.kind, slot.role), []).append(slot)
+    source = found.project.version
+    problems = set(found.problems)
+    for (path, kind, role), slots in by_place.items():
+        place = Place(path, kind, role, slots[0].reason, len(slots))
+        if kind == "changelog":
+            states.append(PlaceState(place, tuple(s.found for s in slots), True, ""))
+            continue
+        wrong = [s.found for s in slots if not same_version(s.found, source)]
+        states.append(PlaceState(place, tuple(s.found for s in slots), not wrong, f"expected {source}, found {', '.join(wrong)}" if wrong else ""))
+    return CheckReport(not problems, source, tuple(states), tuple(sorted(problems)))
+
+
+def _target_version(old: Version, target: str) -> Version:
+    if target in PARTS:
+        return old.bump(target)
+    return Version.parse(target)
+
+
+def _render(slot: Slot, new: Version) -> str:
+    return new.render(slot.style)
+
+
+def _changelog_text(text: str, slot: Slot, new: Version, date: str) -> str | None:
+    """The text inserted after an ``Unreleased`` heading, or ``None`` when no release heading is due."""
+    if new.dev is not None or slot.found and same_version(slot.found, str(new)):
+        return None
+    eol = "\r\n" if "\r\n" in text else "\n"
+    return f"{eol}{eol}## [{new}] - {date}"
+
+
+def _apply_slots(tree: Tree, slots: list[Slot], new: Version, date: str) -> tuple[dict[str, bytes], list[Edit]]:
+    from autoversioner.detect import _HEADING_UNRELEASED
+
+    by_path: dict[str, list[Slot]] = {}
+    for slot in slots:
+        by_path.setdefault(slot.path, []).append(slot)
+    after: dict[str, bytes] = {}
+    edits: list[Edit] = []
+    for path in sorted(by_path):
+        raw = tree.read(path)
+        assert raw is not None
+        text = raw.decode("utf-8")
+        changes: list[Change] = []
+        pieces: list[tuple[int, int, str]] = []
+        for slot in by_path[path]:
+            if slot.mode == "changelog":
+                if _HEADING_UNRELEASED.search(text) is None:
+                    continue
+                insert = _changelog_text(text, slot, new, date)
+                if insert is None:
+                    continue
+                pieces.append((slot.start, slot.start, insert))
+                changes.append(Change("changelog", "[Unreleased]", f"[{new}] - {date}", slot.line))
+                continue
+            replacement = _render(slot, new)
+            if text[slot.start : slot.end] == replacement:
+                continue
+            pieces.append((slot.start, slot.end, replacement))
+            changes.append(Change(slot.kind, slot.found, replacement, slot.line))
+        if not pieces:
+            continue
+        pieces.sort()
+        for (_, end, _), (start, _, _) in zip(pieces, pieces[1:], strict=False):
+            if start < end:
+                raise AutoversionerError("malformed", "two places overlap", path)
+        out = text
+        for start, end, replacement in reversed(pieces):
+            out = out[:start] + replacement + out[end:]
+        data = out.encode("utf-8")
+        after[path] = data
+        edits.append(Edit(path, hashlib.sha256(raw).hexdigest(), data, tuple(changes)))
+    return after, edits
+
+
+def plan(root: str | Path, target: str, *, repair: bool = False, date: str | None = None) -> Plan:
+    tree = _tree(root)
+    found = inspect(tree)
+    project = _with_root(found.project, tree)
+    old = Version.parse(project.version)
+    if found.problems and not repair:
+        raise AutoversionerError("drift", "the places disagree: " + "; ".join(sorted(found.problems)) + " (repair with an explicit version)")
+    new = _target_version(old, target)
+    if new < old and not repair:
+        raise AutoversionerError("downgrade", f"{new} is lower than the current {old}")
+    day = date or datetime.datetime.now(datetime.UTC).date().isoformat()
+    after, edits = _apply_slots(tree, found.slots, new, day)
+    if edits:
+        _verify(tree, after, new, project)
+    return Plan("version", str(old), str(new), project, tuple(edits))
+
+
+def _verify(tree: Tree, after: dict[str, bytes], new: Version, project: Project) -> None:
+    """The edited tree must detect the same shape and agree on the new version."""
+    again = inspect(OverlayTree(tree, after))
+    if again.problems or not same_version(again.project.version, str(new)):
+        raise AutoversionerError("malformed", "the edited files do not agree on the new version: " + "; ".join(again.problems))
+    before_places = {(p.path, p.kind, p.role, p.count) for p in (project.source, *project.mirrors, *project.extras)}
+    after_places = {(p.path, p.kind, p.role, p.count) for p in (again.project.source, *again.project.mirrors, *again.project.extras)}
+    if before_places != after_places:
+        raise AutoversionerError("malformed", "the edit changed which places carry the version")
+
+
+def _write_all(root: Path, plan_: Plan) -> None:
+    done: list[tuple[Path, bytes]] = []
+    temps: list[Path] = []
+    try:
+        staged: list[tuple[Path, Path, bytes]] = []
+        for edit in plan_.edits:
+            target = root / edit.path
+            if target.is_symlink():
+                raise AutoversionerError("symlink", "refusing to write through a symlink", edit.path)
+            try:
+                original = target.read_bytes()
+            except OSError as exc:
+                raise AutoversionerError("write-failed", f"cannot read: {exc.strerror}", edit.path) from exc
+            if hashlib.sha256(original).hexdigest() != edit.before_sha256:
+                raise AutoversionerError("stale", "the file changed since the plan was made", edit.path)
+            fd, name = tempfile.mkstemp(prefix=f".{target.name}.av-", dir=target.parent)
+            temp = Path(name)
+            temps.append(temp)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(edit.after)
+                handle.flush()
+                os.fsync(handle.fileno())
+            shutil.copymode(target, temp)
+            staged.append((target, temp, original))
+        for target, temp, original in staged:
+            os.replace(temp, target)
+            done.append((target, original))
+    except BaseException as exc:
+        for target, original in reversed(done):
+            with contextlib.suppress(OSError):
+                _restore(target, original)
+        for temp in temps:
+            with contextlib.suppress(OSError):
+                temp.unlink()
+        if isinstance(exc, AutoversionerError):
+            raise
+        if isinstance(exc, OSError):
+            raise AutoversionerError("write-failed", f"write failed and was rolled back: {exc.strerror}") from exc
+        raise
+
+
+def _restore(target: Path, original: bytes) -> None:
+    fd, name = tempfile.mkstemp(prefix=f".{target.name}.av-", dir=target.parent)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(original)
+    shutil.copymode(target, name)
+    os.replace(name, target)
+
+
+def apply(
+    plan_: Plan,
+    *,
+    allow_dirty: bool = False,
+    commit: bool = False,
+    tag: bool = False,
+    message: str | None = None,
+) -> Receipt:
+    root = Path(plan_.project.root)
+    if not plan_.edits:
+        return Receipt(str(root), plan_.old, plan_.new)
+    tag_name = f"{plan_.project.tag_prefix}{plan_.new}"
+    if tag and git.is_checkout(root) and git.tag_exists(root, tag_name):
+        raise AutoversionerError("tag-exists", f"the tag {tag_name} already exists; it is never moved")
+    if not allow_dirty:
+        dirty = git.dirty_paths(root, [e.path for e in plan_.edits])
+        if dirty:
+            raise AutoversionerError("dirty", "uncommitted changes in files the plan edits: " + ", ".join(dirty))
+    _write_all(root, plan_)
+    sha = None
+    if commit or tag:
+        try:
+            if commit:
+                subject = message or (f"chore(release): {plan_.new}" if plan_.kind == "version" else f"chore(deps): range to {plan_.new}")
+                sha = git.commit(root, [e.path for e in plan_.edits], subject)
+            if tag:
+                if not commit and not git.is_checkout(root):
+                    raise AutoversionerError("git-failed", "tag requested but the root is not a git checkout")
+                git.create_tag(root, tag_name, f"{tag_name}")
+        except AutoversionerError as exc:
+            raise AutoversionerError(exc.code, f"the files were written but: {exc.message}", exc.path) from exc
+    return Receipt(str(root), plan_.old, plan_.new, tuple(sorted(e.path for e in plan_.edits)), sha, tag_name if tag else None)
+
+
+def bump(root: str | Path, target: str, **options: object) -> Receipt:
+    plan_keys = {"repair", "date"}
+    plan_options = {k: v for k, v in options.items() if k in plan_keys}
+    apply_options = {k: v for k, v in options.items() if k not in plan_keys}
+    return apply(plan(root, target, **plan_options), **apply_options)  # type: ignore[arg-type]
+
+
+def tag_current(root: str | Path, *, message: str | None = None) -> Receipt:
+    """Tag the current version at HEAD. Refuses when the places disagree or the tag exists."""
+    tree = _tree(root)
+    found = inspect(tree)
+    if found.problems:
+        raise AutoversionerError("drift", "the places disagree: " + "; ".join(sorted(found.problems)))
+    project = _with_root(found.project, tree)
+    name = f"{project.tag_prefix}{project.version}"
+    git.create_tag(Path(project.root), name, message or name)
+    return Receipt(project.root, project.version, project.version, (), None, name)

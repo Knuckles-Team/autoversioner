@@ -1,81 +1,96 @@
-# Autoversioner
+# autoversioner
 
-![PyPI - Version](https://img.shields.io/pypi/v/autoversioner)
-![PyPI - Downloads](https://img.shields.io/pypi/dd/autoversioner)
-![GitHub Repo stars](https://img.shields.io/github/stars/Knuckles-Team/autoversioner)
-![GitHub forks](https://img.shields.io/github/forks/Knuckles-Team/autoversioner)
-![GitHub contributors](https://img.shields.io/github/contributors/Knuckles-Team/autoversioner)
-![PyPI - License](autoversioner)
-![GitHub](https://img.shields.io/github/license/Knuckles-Team/autoversioner)
+One version for one repository. `autoversioner` reads the version of a project, checks that every file that repeats it
+agrees, and changes it everywhere at once or not at all. It uses only the Python standard library, so it installs and runs
+on a machine where nothing else of your project does.
 
-![GitHub last commit (by committer)](https://img.shields.io/github/last-commit/Knuckles-Team/autoversioner)
-![GitHub pull requests](https://img.shields.io/github/issues-pr/Knuckles-Team/autoversioner)
-![GitHub closed pull requests](https://img.shields.io/github/issues-pr-closed/Knuckles-Team/autoversioner)
-![GitHub issues](https://img.shields.io/github/issues/Knuckles-Team/autoversioner)
+## Why
 
-![GitHub top language](https://img.shields.io/github/languages/top/Knuckles-Team/autoversioner)
-![GitHub language count](https://img.shields.io/github/languages/count/Knuckles-Team/autoversioner)
-![GitHub repo size](https://img.shields.io/github/repo-size/Knuckles-Team/autoversioner)
-![GitHub repo file count (file type)](https://img.shields.io/github/directory-file-count/Knuckles-Team/autoversioner)
-![PyPI - Wheel](https://img.shields.io/pypi/wheel/autoversioner)
-![PyPI - Implementation](https://img.shields.io/pypi/implementation/autoversioner)
+A project's version is written in more than one place: the manifest, the lock file, a Dockerfile that installs the package,
+a changelog heading. Edited by hand they drift, and a release ships the wrong number. `autoversioner` finds those places
+from the project's own metadata (it does not search the tree for text), shows the plan, and then writes every file in one
+step. If any file cannot be changed, none is.
 
-*Version: 24.5.0*
-
-This handy module with auto increment the version and save that to a JSON or .env file
-
-Date versions get set to current Year.Month.Revision
-
-- 23.12.4 -> 24.1.0
-
-- 2024.1.4 -> 2024.1.5
-
-Semantic versions get patched
-
-- 1.1.1 -> 1.1.2
-
-<details>
-  <summary><b>Usage:</b></summary>
-
-| Short Flag | Long Flag   | Description                                   |
-|------------|-------------|-----------------------------------------------|
-| -h         | --help      | See Usage                                     |
-| -e         | --env       | Export to .env file (/directory/.env)         |
-| -j         | --json      | Export to JSON file (/directory/version.json) |
-| -d         | --directory | Choose directory of .env and JSON files       |
-| -v         | --version   | Semantic version input                        |
-|            | --major     | Increment major version                       |
-|            | --minor     | Increment minor version                       |
-|            | --patch     | Patch version                                 |
-
-</details>
-
-<details>
-  <summary><b>Example:</b></summary>
+## Install
 
 ```bash
-autoversioner -v '1.10.4' --json --directory '~/Downloads' --env
+pip install autoversioner
 ```
 
-</details>
+Python 3.12 or newer. No other package is installed.
 
-<details>
-  <summary><b>Installation Instructions:</b></summary>
-
-Install Python Package
+## Use
 
 ```bash
-python -m pip install autoversioner
+autoversioner show                # the version and every place that carries it
+autoversioner check               # exit 1 unless every place agrees
+autoversioner plan minor          # what a bump would change; writes nothing
+autoversioner bump minor          # change it everywhere
+autoversioner bump 2.0.0          # or to an explicit version
+autoversioner set 1.4.2           # force every place to one version (repairs drift)
+autoversioner bump patch --commit --tag   # also commit and tag (off by default)
+autoversioner range scion-sdk --floor 0.17.1 --apply   # rewrite one dependency's range
 ```
 
-</details>
+Add `--json` to any command for machine-readable output, and `--root PATH` to work on another directory.
+A `bump` that finds nothing to change (the target is the current version) writes nothing, so running it twice is safe.
 
-<details>
-  <summary><b>Repository Owners:</b></summary>
+## What it understands
 
+| Project | Source of the version | Places kept equal |
+|---|---|---|
+| Python, static | `[project] version` in `pyproject.toml` | `uv.lock` entry of the package, Dockerfile pins of the package, changelog heading |
+| Python, setuptools dynamic | `attr` module variable or `file` named in `[tool.setuptools.dynamic]` | the same |
+| npm | `version` in `package.json` | `package-lock.json`, changelog heading |
+| Cargo | `[package]` or `[workspace.package]` version | member crates, path dependencies on them, `Cargo.lock` |
 
-<img width="100%" height="180em" src="https://github-readme-stats.vercel.app/api?username=Knucklessg1&show_icons=true&hide_border=true&&count_private=true&include_all_commits=true" />
+Only the version text inside the file changes. Comments, ordering, quoting and line endings (LF or CRLF) are kept. A
+`## [Unreleased]` changelog heading becomes the release heading when you bump to a release; set `changelog = false` in the
+configuration to leave the changelog alone.
 
-![GitHub followers](https://img.shields.io/github/followers/Knucklessg1)
-![GitHub User's stars](https://img.shields.io/github/stars/Knucklessg1)
-</details>
+## Configuration (rarely needed)
+
+A repository that needs nothing else needs no configuration. Prefer deleting a duplicate over declaring it. When a second
+place really must carry the version, declare it once, with the reason, in `pyproject.toml`:
+
+```toml
+[tool.autoversioner]
+tag-prefix = "v"                       # default
+
+[[tool.autoversioner.extra]]
+glob = "skills/*/SKILL.md"             # or path = "..."
+template = "  version: '{version}'"    # {version} exactly once
+reason = "Skill loaders show this number."
+count = 1                              # matches per file (default 1)
+
+[[tool.autoversioner.manifest]]
+path = "native/app/Cargo.toml"         # a nested manifest and its lock
+reason = "The native binary reports the package version."
+```
+
+A `package.json` repository puts the same table under an `"autoversioner"` key; a Cargo repository under
+`[package.metadata.autoversioner]`.
+
+## As a library
+
+```python
+from autoversioner import check, plan, apply, references
+
+report = check(".")
+change = plan(".", "minor")        # nothing is written
+receipt = apply(change)            # all or nothing
+refs = references(".", "requests") # every place that names a dependency
+```
+
+Every result has `to_dict()`. See the [documentation](docs/index.md) for the full interface.
+
+## Safety
+
+- Every edit is checked in memory first: the edited files must be read back as one agreeing version.
+- Files are replaced atomically; a failure part-way restores the originals.
+- It refuses a drifted repository, a downgrade, a file changed since the plan, uncommitted changes in a file it would edit,
+  and a tag that already exists. It never forces and never moves a tag.
+
+## Licence
+
+MIT.

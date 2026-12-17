@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "autoversioner"
+version = "25.0.0"
+description = "One version for one repository: read it, check that every place agrees, and change it everywhere or nowhere."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["version", "release", "semver", "bump", "monorepo"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Build Tools",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[[project.authors]]
+name = "Repository Maintainers"
+email = "maintainers@knuckles.team"
+
+[project.urls]
+Homepage = "https://github.com/Knuckles-Team/autoversioner"
+Documentation = "https://knuckles-team.github.io/autoversioner/"
+Source = "https://github.com/Knuckles-Team/autoversioner"
+
+[project.scripts]
+autoversioner = "autoversioner.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest>=9.0"]
+
+[tool.setuptools.packages.find]
+include = ["autoversioner*"]
+
+[tool.setuptools.package-data]
+autoversioner = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["spec(*ids): the spec row ids the test is bound to"]
+
+[tool.ruff]
+line-length = 190
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[tool.pipelines_hooks]
+packages = ["autoversioner"]
+
+[tool.pipelines_hooks.public_surface]
+repository = "Knuckles-Team/autoversioner"
+distribution = "autoversioner"
+pages_url = "https://knuckles-team.github.io/autoversioner/"
+mcp_server = false

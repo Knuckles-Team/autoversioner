@@ -1,0 +1,16 @@
+site_name: "autoversioner"
+site_description: "One version for one repository: read it, check it, change it everywhere or nowhere."
+site_url: "https://knuckles-team.github.io/autoversioner/"
+repo_name: "Knuckles-Team/autoversioner"
+repo_url: "https://github.com/Knuckles-Team/autoversioner"
+edit_uri: "edit/main/docs/"
+copyright: "Copyright &copy; Knuckles-Team — MIT licensed"
+
+# The content manifest only. The shared pages pipeline supplies the theme, header and icons.
+extra:
+  ecosystem:
+    current: "autoversioner"
+
+nav:
+  - Home: index.md
+  - Guide: guide.md
