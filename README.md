@@ -78,9 +78,9 @@ A `package.json` repository puts the same table under an `"autoversioner"` key; 
 from autoversioner import check, plan, apply, references
 
 report = check(".")
-change = plan(".", "minor")        # nothing is written
-receipt = apply(change)            # all or nothing
-refs = references(".", "requests") # every place that names a dependency
+change = plan(".", "minor")  # nothing is written
+receipt = apply(change)  # all or nothing
+refs = references(".", "requests")  # every place that names a dependency
 ```
 
 Every result has `to_dict()`. See the [documentation](docs/index.md) for the full interface.

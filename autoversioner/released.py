@@ -44,7 +44,8 @@ Fetch = Callable[[str], bytes | None]
 class Seen:
     version: str
     source: str  # pypi | npm | crates | tag
-    at_head: bool = False  # a tag on the commit being released is the release itself, not an earlier one
+    at_head: bool = False  # the release of this very commit (its tag, and its files on a retry), not an earlier one
+    yanked: bool = False  # withdrawn: it blocks only its own number, which an index never accepts again
 
 
 @dataclass(frozen=True)
@@ -57,15 +58,18 @@ class Released:
     ignored: tuple[str, ...] = ()
 
     def highest(self, *, include_head_tags: bool = True) -> Seen | None:
-        pool = [s for s in self.seen if include_head_tags or not s.at_head]
+        pool = [s for s in self.seen if not s.yanked and (include_head_tags or not s.at_head)]
         return max(pool, key=lambda s: Version.parse(s.version)) if pool else None
 
     def refusal(self, candidate: str | Version) -> AutoversionerError | None:
         """``None`` when ``candidate`` is higher than every release, else the ``not-newer`` refusal naming both numbers."""
+        new = candidate if isinstance(candidate, Version) else Version.parse(candidate)
+        used = next((s for s in self.seen if s.yanked and not s.at_head and Version.parse(s.version) == new), None)
+        if used is not None:
+            return AutoversionerError("not-newer", f"{new} was released and withdrawn ({used.source}); its number cannot be used again")
         top = self.highest(include_head_tags=False)
         if top is None:
             return None
-        new = candidate if isinstance(candidate, Version) else Version.parse(candidate)
         if new > Version.parse(top.version):
             return None
         return AutoversionerError("not-newer", f"{new} is not higher than the released {top.version} ({top.source})")
@@ -112,26 +116,28 @@ def _json(raw: bytes | None, url: str) -> dict[str, Any]:
     return data
 
 
-def _index_versions(ecosystem: str, name: str, fetch: Fetch) -> tuple[list[str], str]:
-    """The non-yanked version strings the index lists for ``name`` and the URL that was read."""
+def _index_versions(ecosystem: str, name: str, fetch: Fetch) -> tuple[list[tuple[str, bool]], str]:
+    """The version strings the index lists for ``name``, each with whether it is yanked, and the URL that was read."""
     base = _base(ecosystem)
     if ecosystem == "python":
         url = f"{base}/pypi/{urllib.parse.quote(name.lower().replace('_', '-'), safe='')}/json"
         releases = _json(fetch(url), url).get("releases") or {}
-        live = [v for v, files in releases.items() if files and not all(f.get("yanked") for f in files)]
-        return live, url
+        return [(v, all(f.get("yanked") for f in files)) for v, files in releases.items() if files], url
     if ecosystem == "npm":
         url = f"{base}/{urllib.parse.quote(name, safe='@')}"
-        return list((_json(fetch(url), url).get("versions") or {}).keys()), url
+        return [(v, False) for v in _json(fetch(url), url).get("versions") or {}], url
     if ecosystem == "cargo":
         url = f"{base}/api/v1/crates/{urllib.parse.quote(name, safe='')}"
-        return [v["num"] for v in _json(fetch(url), url).get("versions") or [] if not v.get("yanked")], url
+        return [(v["num"], bool(v.get("yanked"))) for v in _json(fetch(url), url).get("versions") or []], url
     raise AutoversionerError("no-source", f"no package index is known for the {ecosystem or 'unknown'} ecosystem")
 
 
 def released_versions(root: str | Path, *, fetch: Fetch | None = None, index: bool = True, tags: bool = True) -> Released:
     """Read the released versions of the repository at ``root``: the index and the version tags."""
     project = inspect(DiskTree(root)).project
+    tagged = git.is_checkout(Path(root))
+    head = set(git.run(Path(root), "tag", "--points-at", "HEAD", check=False).stdout.split()) if tagged else set()
+    own = {_final(name[len(project.tag_prefix) :]) for name in head if name.startswith(project.tag_prefix)} - {None}
     seen: list[Seen] = []
     read: list[str] = []
     ignored: list[str] = []
@@ -140,14 +146,13 @@ def released_versions(root: str | Path, *, fetch: Fetch | None = None, index: bo
             raise AutoversionerError("no-source", "the package has no name to look up on the index")
         versions, url = _index_versions(project.ecosystem, project.name, fetch or http_fetch)
         read.append(url)
-        for text in versions:
+        for text, yanked in versions:
             found = _final(text)
             if found is None:
                 ignored.append(text)
             else:
-                seen.append(Seen(str(found), INDEX_NAME[project.ecosystem]))
-    if tags and git.is_checkout(Path(root)):
-        head = set(git.run(Path(root), "tag", "--points-at", "HEAD", check=False).stdout.split())
+                seen.append(Seen(str(found), INDEX_NAME[project.ecosystem], found in own, yanked))
+    if tags and tagged:
         for name in git.run(Path(root), "tag", "--list", f"{project.tag_prefix}*", check=False).stdout.split():
             found = _final(name[len(project.tag_prefix) :])
             if found is None:

@@ -127,3 +127,20 @@ def test_npm_and_crates_are_read(tmp_path: Path, index: dict[str, bytes]) -> Non
     index["/api/v1/crates/demo"] = json.dumps({"versions": [{"num": "0.3.0", "yanked": False}, {"num": "0.9.0", "yanked": True}]}).encode()
     root = _repo(tmp_path, {"Cargo.toml": '[package]\nname = "demo"\nversion = "0.2.0"\n'})
     assert released_versions(root, tags=False).highest().version == "0.3.0"  # type: ignore[union-attr]
+
+
+def test_a_retry_of_the_release_on_head_passes_and_a_later_commit_does_not(tmp_path: Path, index: dict[str, bytes]) -> None:
+    """A publish that stopped half way left files on the index: the same tagged commit may finish, nothing else may."""
+    index["/pypi/demo-pkg/json"] = _pypi(("2.4.18", False), ("2.4.19", False))
+    root = _repo(tmp_path)
+    for args in (("init", "-q"), ("add", "pyproject.toml"), ("commit", "-qm", "x"), ("tag", "v2.4.19")):
+        _git(root, *args)
+    assert check(root, released=released_versions(root)).ok
+    _git(root, "commit", "-q", "--allow-empty", "-m", "later")
+    assert not check(root, released=released_versions(root)).ok
+
+
+def test_a_withdrawn_number_is_never_used_again(tmp_path: Path, index: dict[str, bytes]) -> None:
+    index["/pypi/demo-pkg/json"] = _pypi(("2.4.18", False), ("2.4.19", True))
+    report = check(_repo(tmp_path), released=released_versions(tmp_path, tags=False))
+    assert any("2.4.19 was released and withdrawn (pypi)" in p for p in report.problems)
