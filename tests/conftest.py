@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,16 @@ def write(root: Path, files: dict[str, str | bytes]) -> Path:
 
 def read(root: Path, rel: str) -> str:
     return (root / rel).read_bytes().decode("utf-8")
+
+
+@pytest.fixture(autouse=True)
+def _own_git_identity(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test commits as the test identity and ignores the git settings of the machine it runs on."""
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "test")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.invalid")
 
 
 @pytest.fixture
