@@ -24,6 +24,7 @@ Python 3.12 or newer. No other package is installed.
 ```bash
 autoversioner show                # the version and every place that carries it
 autoversioner check               # exit 1 unless every place agrees
+autoversioner check --released    # also: higher than every release on the index and every earlier tag
 autoversioner plan minor          # what a bump would change; writes nothing
 autoversioner bump minor          # change it everywhere
 autoversioner bump 2.0.0          # or to an explicit version

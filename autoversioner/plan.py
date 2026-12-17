@@ -14,6 +14,7 @@ from autoversioner import git
 from autoversioner.detect import Inspection, Slot, inspect
 from autoversioner.errors import AutoversionerError
 from autoversioner.model import Change, CheckReport, Edit, Place, PlaceState, Plan, Project, Receipt
+from autoversioner.released import Released
 from autoversioner.tree import DiskTree, OverlayTree, Tree
 from autoversioner.version import PARTS, Version, same_version
 
@@ -37,18 +38,23 @@ def _with_root(project: Project, tree: Tree) -> Project:
     return replace(project, root=_label(tree))
 
 
-def check(root: str | Path) -> CheckReport:
+def check(root: str | Path, *, released: Released | None = None) -> CheckReport:
+    """Do the places agree? With ``released``, is the version also higher than every release in it?"""
     tree = _tree(root)
-    return _report(inspect(tree))
+    return _report(inspect(tree), released)
 
 
-def _report(found: Inspection) -> CheckReport:
+def _report(found: Inspection, released: Released | None = None) -> CheckReport:
     states: list[PlaceState] = []
     by_place: dict[tuple[str, str, str], list[Slot]] = {}
     for slot in found.slots:
         by_place.setdefault((slot.path, slot.kind, slot.role), []).append(slot)
     source = found.project.version
     problems = set(found.problems)
+    if released is not None:
+        refusal = released.refusal(source)
+        if refusal is not None:
+            problems.add(refusal.message)
     for (path, kind, role), slots in by_place.items():
         place = Place(path, kind, role, slots[0].reason, len(slots))
         if kind == "changelog":
@@ -59,10 +65,22 @@ def _report(found: Inspection) -> CheckReport:
     return CheckReport(not problems, source, tuple(states), tuple(sorted(problems)))
 
 
-def _target_version(old: Version, target: str) -> Version:
+def _target_version(old: Version, target: str, released: Released | None = None) -> tuple[Version, tuple[str, ...]]:
+    """The new version, and a note when a released version moved the starting point."""
     if target in PARTS:
-        return old.bump(target)
-    return Version.parse(target)
+        top = released.highest() if released is not None else None
+        start = old
+        notes: tuple[str, ...] = ()
+        if top is not None and Version.parse(top.version) > old:
+            start = Version.parse(top.version)
+            notes = (f"declared {old} is behind the released {top.version} ({top.source}); bumping from {top.version}",)
+        return start.bump(target), notes
+    new = Version.parse(target)
+    if released is not None:
+        refusal = released.refusal(new) if new != old else None
+        if refusal is not None:
+            raise refusal
+    return new, ()
 
 
 def _render(slot: Slot, new: Version) -> str:
@@ -121,21 +139,21 @@ def _apply_slots(tree: Tree, slots: list[Slot], new: Version, date: str) -> tupl
     return after, edits
 
 
-def plan(root: str | Path, target: str, *, repair: bool = False, date: str | None = None) -> Plan:
+def plan(root: str | Path, target: str, *, repair: bool = False, date: str | None = None, released: Released | None = None) -> Plan:
     tree = _tree(root)
     found = inspect(tree)
     project = _with_root(found.project, tree)
     old = Version.parse(project.version)
     if found.problems and not repair:
         raise AutoversionerError("drift", "the places disagree: " + "; ".join(sorted(found.problems)) + " (repair with an explicit version)")
-    new = _target_version(old, target)
+    new, notes = _target_version(old, target, released)
     if new < old and not repair:
         raise AutoversionerError("downgrade", f"{new} is lower than the current {old}")
     day = date or datetime.datetime.now(datetime.UTC).date().isoformat()
     after, edits = _apply_slots(tree, found.slots, new, day)
     if edits:
         _verify(tree, after, new, project)
-    return Plan("version", str(old), str(new), project, tuple(edits))
+    return Plan("version", str(old), str(new), project, tuple(edits), notes=notes)
 
 
 def _verify(tree: Tree, after: dict[str, bytes], new: Version, project: Project) -> None:
@@ -233,7 +251,7 @@ def apply(
 
 
 def bump(root: str | Path, target: str, **options: object) -> Receipt:
-    plan_keys = {"repair", "date"}
+    plan_keys = {"repair", "date", "released"}
     plan_options = {k: v for k, v in options.items() if k in plan_keys}
     apply_options = {k: v for k, v in options.items() if k not in plan_keys}
     return apply(plan(root, target, **plan_options), **apply_options)  # type: ignore[arg-type]

@@ -105,6 +105,7 @@ class Plan:
     project: Project
     edits: tuple[Edit, ...] = ()
     skipped: tuple[str, ...] = ()
+    notes: tuple[str, ...] = ()
 
     @property
     def noop(self) -> bool:

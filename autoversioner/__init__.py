@@ -5,6 +5,7 @@ from autoversioner.model import Change, CheckReport, Edit, Place, PlaceState, Pl
 from autoversioner.plan import apply, bump, check, detect, plan, tag_current
 from autoversioner.ranges import contract_range, plan_range, rewrite_requirement
 from autoversioner.refs import Reference, admits, new_spec, references
+from autoversioner.released import Released, Seen, released_versions
 from autoversioner.version import Version
 
 __all__ = [
@@ -17,11 +18,14 @@ __all__ = [
     "Plan",
     "Project",
     "Receipt",
+    "Released",
+    "Seen",
     "Reference",
     "Version",
     "admits",
     "new_spec",
     "references",
+    "released_versions",
     "apply",
     "bump",
     "check",

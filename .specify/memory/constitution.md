@@ -22,11 +22,11 @@ The package has no run-time dependency and imports no ecosystem package. The too
 
 ### R-II. One repository, never across repositories
 
-The tool versions the files of one repository. Order, dependents, validation, release and deployment across repositories belong to repository-manager, which imports this library.
+The tool versions the files of one repository. Order, dependents, validation, release and deployment across repositories belong to repository-manager, which imports this library. The one network read is the comparison with the released versions of this repository's own package (the index and the version tags), made only when a caller asks for it with `released`; a failed read is a refusal, never a silent pass.
 
 **Enforced by:** `tests/test_contract.py::test_no_network_or_cross_repository_call_exists`.
 
-**Plan check:** Does the change reach a second repository, a registry or the network?
+**Plan check:** Does the change reach a second repository, or the network outside `autoversioner/released.py`?
 
 ### R-III. A plan is verified before a byte is written
 

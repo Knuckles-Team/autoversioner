@@ -18,6 +18,8 @@ CODES = (
     "write-failed",
     "git-failed",
     "no-dependency",
+    "not-newer",
+    "unreachable",
 )
 
 

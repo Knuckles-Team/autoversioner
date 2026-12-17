@@ -18,3 +18,4 @@ Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requireme
 - [ ] T014 [US1] AUTOVERSIONER-ENGINE-R001.14 Hot-path proof: a bump through the command line.
 - [ ] T015 [US1] AUTOVERSIONER-ENGINE-R001.15 The package uses only the standard library.
 - [ ] T016 [US1] AUTOVERSIONER-ENGINE-R001.16 A version tag publishes and a push to main publishes nothing.
+- [ ] T017 [US1] AUTOVERSIONER-ENGINE-R001.17 A version is compared with the released versions: `released.py` reads the index and tags, `check` and `plan` take the result, the CLI exposes `--released`, and the release workflow runs it before the publish.

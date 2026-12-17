@@ -20,6 +20,7 @@ def test_only_a_version_tag_publishes():
     assert "branches" not in release["on"]["push"]
     publish = release["jobs"]["publish-pypi"]
     assert "refs/tags/v" in publish["if"]
+    assert "autoversioner check --released" in (WORKFLOWS / "release.yml").read_text()
     for name in ("ci.yml", "build.yml", "pages.yml"):
         text = (WORKFLOWS / name).read_text()
         assert "uv publish" not in text and "PYPI_API_TOKEN" not in text, name

@@ -42,6 +42,7 @@ A release tool moves the range of one dependency in many repositories. It lists 
 - **FR-003**: The tool lists and rewrites dependency ranges. Rows: `AUTOVERSIONER-ENGINE-R001.10`, `AUTOVERSIONER-ENGINE-R001.11`.
 - **FR-004**: The command line and the package are thin and dependency-free. Rows: `AUTOVERSIONER-ENGINE-R001.12`, `AUTOVERSIONER-ENGINE-R001.13`, `AUTOVERSIONER-ENGINE-R001.14`, `AUTOVERSIONER-ENGINE-R001.15`.
 - **FR-005**: A version tag publishes the package and a push to main publishes nothing. Rows: `AUTOVERSIONER-ENGINE-R001.16`.
+- **FR-006**: A version is compared with the released versions before it is published. Rows: `AUTOVERSIONER-ENGINE-R001.17`.
 
 ## Success Criteria
 
