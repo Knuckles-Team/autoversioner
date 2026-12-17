@@ -37,8 +37,8 @@ Source = "https://github.com/Knuckles-Team/autoversioner"
 [project.scripts]
 autoversioner = "autoversioner.cli:main"
 
-[project.optional-dependencies]
-test = ["pytest>=9.0"]
+[dependency-groups]
+test = ["pytest>=9.0", "pytest-xdist>=3.8", "pyyaml>=6.0", "pytest-timeout>=2.4", "ruff>=0.16", "mypy>=2.1"]
 
 [tool.setuptools.packages.find]
 include = ["autoversioner*"]

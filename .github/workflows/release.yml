@@ -1,0 +1,109 @@
+name: Release
+
+# Publish only: a v* tag or a manual dispatch. A push to main never reaches this workflow
+# (CI-STANDARD); ci.yml builds the candidate on main and publishes nothing.
+#
+# A v* tag runs, in order: the reproducible build with the source commit stamped, the version
+# check (the tag must equal the version autoversioner reads), the PyPI publish, and the GitHub
+# release. The same tag runs pages.yml for the documentation.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref (tag) to build and publish.
+        required: true
+        type: string
+      dry_run:
+        description: Build and verify without publishing.
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ inputs.ref || github.ref }}
+
+  publish-pypi:
+    name: publish-pypi
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: pypi
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: autoversioner-dist
+          path: dist
+      - uses: ./.github/actions/setup-uv
+      - name: Require the tag to equal the version in the repository
+        env:
+          REF_NAME: ${{ inputs.ref || github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="$(python3 -m autoversioner show --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])')"
+          [ "v$version" = "$REF_NAME" ] || { echo "::error::the tag $REF_NAME differs from the version $version"; exit 1; }
+          python3 -m autoversioner check
+      - name: Require the wheel and the source distribution
+        run: |
+          set -euo pipefail
+          ls dist/*.whl dist/*.tar.gz
+      # --check-url makes a retry add only a file PyPI does not already hold with this hash.
+      - name: Publish the wheel and the source distribution
+        env:
+          UV_PUBLISH_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          uv publish --check-url https://pypi.org/simple/ dist/autoversioner-*.whl dist/autoversioner-*.tar.gz
+
+  github-release:
+    name: github-release
+    needs: [publish-pypi]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo "PyPI: [\`autoversioner\` $version](https://pypi.org/project/autoversioner/$version/)"
+            echo
+            echo '```bash'
+            echo "pip install \"autoversioner==$version\""
+            echo '```'
+            echo
+            echo "Commit: $SHA"
+          } > "$notes"
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "$REPO" --title "Release $TAG" --notes-file "$notes" --latest
+          else
+            gh release create "$TAG" -R "$REPO" --verify-tag --title "Release $TAG" --notes-file "$notes" --latest
+          fi

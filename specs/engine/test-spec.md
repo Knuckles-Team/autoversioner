@@ -19,6 +19,7 @@ Governing spec: [spec.md](spec.md).
 - `AUTOVERSIONER-ENGINE-R001.13`: `tests/test_contract.py::test_the_console_script_enters_the_library` observes that the command reaches `plan` and `apply` through `main`.
 - `AUTOVERSIONER-ENGINE-R001.14`: `tests/test_cli.py::test_json_output_on_every_command` observes that every place carries the new version and `check` exits 0.
 - `AUTOVERSIONER-ENGINE-R001.15`: `tests/test_contract.py::test_the_package_imports_only_the_standard_library` observes that no import outside the standard library and the package exists, and `dependencies` is empty.
+- `AUTOVERSIONER-ENGINE-R001.16`: `tests/test_release_workflow.py::test_only_a_version_tag_publishes` observes that only the tag workflow publishes.
 
 ## Failure modes
 
@@ -39,3 +40,4 @@ Governing spec: [spec.md](spec.md).
 | `AUTOVERSIONER-ENGINE-R001.13` | AUTOVERSIONER-ENGINE-R001.4 (a malformed input is refused with a code) | n/a: only the standard library is used | n/a: the tool holds no lock and the stale check covers a concurrent edit | AUTOVERSIONER-ENGINE-R001.5 (no partial write) | AUTOVERSIONER-ENGINE-R001.6 (the same input gives the same result) | n/a: local file work only | n/a: the tool serves no principal | n/a: no stored state |
 | `AUTOVERSIONER-ENGINE-R001.14` | AUTOVERSIONER-ENGINE-R001.4 (a malformed input is refused with a code) | n/a: only the standard library is used | n/a: the tool holds no lock and the stale check covers a concurrent edit | AUTOVERSIONER-ENGINE-R001.5 (no partial write) | AUTOVERSIONER-ENGINE-R001.6 (the same input gives the same result) | n/a: local file work only | n/a: the tool serves no principal | n/a: no stored state |
 | `AUTOVERSIONER-ENGINE-R001.15` | AUTOVERSIONER-ENGINE-R001.4 (a malformed input is refused with a code) | n/a: only the standard library is used | n/a: the tool holds no lock and the stale check covers a concurrent edit | AUTOVERSIONER-ENGINE-R001.5 (no partial write) | AUTOVERSIONER-ENGINE-R001.6 (the same input gives the same result) | n/a: local file work only | n/a: the tool serves no principal | n/a: no stored state |
+| `AUTOVERSIONER-ENGINE-R001.16` | n/a: no input is read | n/a: the publish credential is a repository secret | n/a: a concurrency group serialises one release per ref | AUTOVERSIONER-ENGINE-R001.16 (a failed job leaves no GitHub release) | AUTOVERSIONER-ENGINE-R001.16 (the upload checks the index for the same file) | n/a: job timeouts bound each step | n/a: the credential is held by the environment | n/a: a published version is never replaced |
