@@ -271,7 +271,10 @@ def test_malformed_manifest_is_refused_and_named(make, name, content):
 def test_maturin_project_takes_its_version_from_the_root_cargo_package(make):
     root = make(
         {
-            "pyproject.toml": '[build-system]\nrequires = ["maturin>=1"]\nbuild-backend = "maturin"\n\n[project]\nname = "engine"\ndynamic = ["version"]\n\n[tool.maturin]\nmanifest-path = "crates/py/Cargo.toml"\n',
+            "pyproject.toml": (
+                '[build-system]\nrequires = ["maturin>=1"]\nbuild-backend = "maturin"\n\n[project]\nname = "engine"\n'
+                'dynamic = ["version"]\n\n[tool.maturin]\nmanifest-path = "crates/py/Cargo.toml"\n'
+            ),
             "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n\n[package]\nname = "engine-root"\nversion = "3.3.5"\n',
             "crates/py/Cargo.toml": '[package]\nname = "engine-py"\nversion = "0.1.0"\n',
             "crates/in-step/Cargo.toml": '[package]\nname = "in-step"\nversion = "3.3.5"\n',

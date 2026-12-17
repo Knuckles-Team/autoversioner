@@ -487,7 +487,7 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
             source_kind, ecosystem = ("cargo-workspace" if workspace else "cargo-package"), "cargo"
             name = cargo_name
             if maturin:
-                ecosystem, name = "python", str(project_table.get("name") or cargo_name)
+                ecosystem, name = "python", str((project_table or {}).get("name") or cargo_name)
     if source is None:
         raise AutoversionerError("no-source", "no static or setuptools-dynamic version found in pyproject.toml, package.json or Cargo.toml")
     slots = [source]
