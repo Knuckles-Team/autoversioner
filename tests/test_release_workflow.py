@@ -43,3 +43,11 @@ def test_the_release_stamps_the_commit_and_calls_pipelines_at_main():
     ci = (WORKFLOWS / "ci.yml").read_text()
     assert "gates_pipeline.yml@main" in ci and "main_pipeline.yml@main" in ci
     assert "@latest" not in ci
+
+
+# spec: AUTOVERSIONER-ENGINE-R001.16
+def test_the_two_wheel_builds_share_one_archive_timestamp():
+    """Without a fixed timestamp the metadata files carry the clock and the two wheels differ."""
+    text = (WORKFLOWS / "build.yml").read_text()
+    assert text.count('SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"') == 2
+    assert text.index("SOURCE_DATE_EPOCH") < text.index("uv build --wheel --out-dir dist-primary")

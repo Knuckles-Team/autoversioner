@@ -31,6 +31,7 @@ jobs:
       runner: ${{ github.event.pull_request.head.repo.full_name == github.repository && '["self-hosted", "homelab"]' || '"ubuntu-latest"' }}
       timeout-minutes: 30
       test-scope: tests
+      config: .pre-commit-config.yaml
       src-root: autoversioner
       setup-command: bash scripts/ci_setup.sh
       uv-cache-local-path: .ci/uv-cache-${{ github.run_id }}-${{ github.run_attempt }}
@@ -46,6 +47,7 @@ jobs:
       all-files: true
       timeout-minutes: 30
       test-scope: ''
+      config: .pre-commit-config.yaml
       src-root: autoversioner
       setup-command: bash scripts/ci_setup.sh
       uv-cache-local-path: .ci/uv-cache-${{ github.run_id }}-${{ github.run_attempt }}

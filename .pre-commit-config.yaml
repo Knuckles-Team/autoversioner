@@ -24,3 +24,19 @@ repos:
   - id: secrets
   - id: spec
     stages: [pre-push]
+- repo: local
+  hooks:
+  - id: mypy
+    name: mypy (strict, project environment)
+    entry: uv run --frozen --no-sync python -m mypy autoversioner
+    language: system
+    pass_filenames: false
+    files: ^(autoversioner/.*\.py|pyproject\.toml|uv\.lock)$
+    stages: [pre-push]
+  - id: wheel-build
+    name: package build
+    entry: bash -c 'uv build --out-dir "$(mktemp -d)/dist"'
+    language: system
+    pass_filenames: false
+    always_run: true
+    stages: [manual]

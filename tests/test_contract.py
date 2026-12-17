@@ -1,6 +1,7 @@
 """AUTOVERSIONER-ENGINE-R001.13 and R001.15: the package is dependency-free and the console script enters the library."""
 
 import ast
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -43,3 +44,10 @@ def test_the_console_script_enters_the_library():
     assert metadata["project"]["scripts"]["autoversioner"] == "autoversioner.cli:main"
     module = (PACKAGE / "cli.py").read_text()
     assert "from autoversioner import apply, check, detect, plan, plan_range, released_versions, tag_current" in module
+
+
+def test_the_suite_collects_under_plain_pytest_without_the_working_directory_on_the_path():
+    """CI runs ``pytest``, not ``python -m pytest``; the tests import their helpers through the configured ``pythonpath``."""
+    code = "import sys, pytest; sys.exit(pytest.main(['--collect-only', '-q', '-p', 'no:cacheprovider']))"
+    done = subprocess.run([sys.executable, "-I", "-c", code], cwd=ROOT, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout[-600:] + done.stderr[-300:]

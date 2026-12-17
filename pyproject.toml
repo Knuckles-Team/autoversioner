@@ -48,6 +48,7 @@ autoversioner = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = ["spec(*ids): the spec row ids the test is bound to"]
 
 [tool.ruff]

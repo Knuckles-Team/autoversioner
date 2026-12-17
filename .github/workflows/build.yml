@@ -43,6 +43,9 @@ jobs:
           uvx --from "git+https://github.com/Knuckles-Team/pipelines@main" pipelines-connector stamp-source --root . --expect "$SOURCE_SHA" --tag "$RELEASE_TAG"
       - name: Build the wheel twice
         run: |
+          # Archive timestamps come from the commit, not the clock, so the two builds can be byte-identical.
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
           uv build --wheel --out-dir dist-primary
           uv build --wheel --out-dir dist-reproduction
       - name: Require byte-identical wheels
@@ -53,6 +56,8 @@ jobs:
       - name: Build the source distribution
         run: |
           set -euo pipefail
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
           uv build --sdist --out-dir dist
           python3 -c "from pathlib import Path; w=sorted(Path('dist').glob('*.whl')); s=sorted(Path('dist').glob('*.tar.gz')); assert len(w)==1 and len(s)==1, (w, s); ver=w[0].name.split('-')[1]; assert s[0].name.endswith(f'-{ver}.tar.gz'), (w, s); print('sdist', s[0].name)"
       - name: Install the wheel and run the command
