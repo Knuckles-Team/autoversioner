@@ -1,5 +1,7 @@
 # autoversioner
 
+<p align="center"><img src="docs/assets/autoversioner.svg" alt="autoversioner icon" width="128"></p>
+
 One version for one repository. `autoversioner` reads the version of a project, checks that every file that repeats it
 agrees, and changes it everywhere at once or not at all. It uses only the Python standard library, so it installs and runs
 on a machine where nothing else of your project does.

@@ -36,3 +36,13 @@ def test_the_console_script_enters_the_library():
     assert metadata["project"]["scripts"]["autoversioner"] == "autoversioner.cli:main"
     module = (PACKAGE / "cli.py").read_text()
     assert "from autoversioner import apply, check, detect, plan, plan_range, tag_current" in module
+
+
+@pytest.mark.spec("AUTOVERSIONER-ENGINE-R001.16")
+def test_the_documentation_site_uses_the_shared_shell():
+    root = Path(__file__).resolve().parents[1]
+    config = (root / "mkdocs.yml").read_text(encoding="utf-8")
+    assert "current: \"autoversioner\"" in config
+    workflow = (root / ".github/workflows/pages.yml").read_text(encoding="utf-8")
+    assert "pages_pipeline.yml@main" in workflow
+    assert "shared_theme_enabled: true" in workflow
