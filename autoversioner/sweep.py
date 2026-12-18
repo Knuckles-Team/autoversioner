@@ -22,12 +22,20 @@ from autoversioner.version import token_leads_cleanly, token_pattern
 _NORMALISE = re.compile(r"[-_.]+")
 _CHANGELOG = re.compile(r"^(changelog|changes|history|news|releases?|release[-_ ]notes)(\.[a-z]+)?$", re.IGNORECASE)
 _REQUIREMENTS = re.compile(r"^(requirements|constraints)[^/]*\.txt$", re.IGNORECASE)
-_GENERATED_LOCKS = frozenset({"yarn.lock", "pnpm-lock.yaml", "poetry.lock", "pipfile.lock", "go.sum", "composer.lock", "gemfile.lock", "bun.lock", "flake.lock"})
+_ENTRY_NAME = re.compile(r"""^\s*(?:-\s+)?['"/]*(@?[^@\s'"/:][^@\s'"]*)@""")
+_ENTRY_NAME_SCOPED = re.compile(r"""^\s*(?:-\s+)?['"/]*(@[^/\s'"]+/[^@\s'"]+)@""")
 _TOML_DEP_SEGMENTS = ("dependencies", "dev-dependencies", "build-dependencies", "optional-dependencies", "dependency-groups", "requires", "constraint-dependencies", "override-dependencies")
 _JSON_DEP_KEYS = frozenset({"dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides", "resolutions", "bundledDependencies"})
 _PEP508_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _PIN_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
-_LOCK_COMMANDS = {"uv.lock": "run `uv lock`", "cargo.lock": "run `cargo update --workspace --offline`", "package-lock.json": "run `npm install --package-lock-only`"}
+_LOCK_COMMANDS = {
+    "poetry.lock": "run `poetry lock`",
+    "yarn.lock": "run `yarn install --mode update-lockfile`",
+    "pnpm-lock.yaml": "run `pnpm install --lockfile-only`",
+    "uv.lock": "run `uv lock`",
+    "cargo.lock": "run `cargo update --workspace --offline`",
+    "package-lock.json": "run `npm install --package-lock-only`",
+}
 
 
 def canonical(name: str) -> str:
@@ -157,6 +165,16 @@ def _requirements_context(text: str, offset: int, own: frozenset[str]) -> tuple[
     return (None, "dependency") if canonical(found.group(1)) in own else ("third-party-dependency", None)
 
 
+def _entry_lock_context(text: str, offset: int, own: frozenset[str]) -> tuple[str | None, str | None]:
+    """yarn.lock and pnpm-lock.yaml: the nearest entry key above the occurrence says whose entry it is. An unknown entry counts."""
+    lines = text[:offset].split("\n")
+    for line in reversed(lines):
+        found = _ENTRY_NAME_SCOPED.match(line) or _ENTRY_NAME.match(line)
+        if found:
+            return ("third-party-lock-entry", None) if canonical(found.group(1)) not in own else (None, "lock")
+    return None, "lock"
+
+
 def _hint(rel: str, internal: str | None, base: str) -> tuple[str, str]:
     """``(context, hint)`` for an occurrence nothing excuses."""
     if internal == "lock" or base in _LOCK_COMMANDS:
@@ -179,7 +197,7 @@ def sweep(tree: Tree, versions: Iterable[str], own_names: Iterable[str], exclude
     for rel in tree.swept():
         base = rel.rsplit("/", 1)[-1]
         lowered = base.lower()
-        if _CHANGELOG.match(base) or lowered in _GENERATED_LOCKS:
+        if _CHANGELOG.match(base):
             continue
         data = tree.read(rel)
         if data is None or b"\0" in data[:8192]:
@@ -191,7 +209,9 @@ def sweep(tree: Tree, versions: Iterable[str], own_names: Iterable[str], exclude
             line = _line_text(text, match.start())
             if any(rule.covers(rel, line) for rule in excludes):
                 continue
-            if lowered.endswith(".toml") or lowered in ("uv.lock", "cargo.lock"):
+            if lowered in ("yarn.lock", "pnpm-lock.yaml"):
+                excuse, internal = _entry_lock_context(text, match.start(), own)
+            elif lowered.endswith(".toml") or lowered in ("uv.lock", "cargo.lock", "poetry.lock"):
                 excuse, internal = _toml_context(rel, text, match.start(), own)
             elif lowered.endswith(".json"):
                 excuse, internal = _json_context(rel, text, match.start(), own)

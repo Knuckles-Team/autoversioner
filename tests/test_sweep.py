@@ -262,3 +262,24 @@ def test_a_refusal_writes_nothing_even_when_other_places_were_ready(make):
     with pytest.raises(AutoversionerError):
         apply(plan(root, "patch"))
     assert snapshot(root) == before
+
+
+# spec: AUTOVERSIONER-ENGINE-R001.21
+@pytest.mark.parametrize(
+    ("name", "ours", "command"),
+    [
+        ("poetry.lock", '[[package]]\nname = "demo-pkg"\nversion = "1.2.3"\n', "poetry lock"),
+        ("yarn.lock", '"demo-pkg@^1.0.0":\n  version "1.2.3"\n  resolved "x"\n', "yarn install"),
+        ("pnpm-lock.yaml", "packages:\n  /demo-pkg@1.2.3:\n    resolution: {integrity: x}\n", "pnpm install --lockfile-only"),
+    ],
+)
+def test_other_lock_files_are_read_never_skipped(make, name, ours, command):
+    theirs = {
+        "poetry.lock": '[[package]]\nname = "left"\nversion = "1.2.3"\n',
+        "yarn.lock": '"left@^1.0.0":\n  version "1.2.3"\n',
+        "pnpm-lock.yaml": "packages:\n  /left@1.2.3:\n    resolution: {integrity: x}\n",
+    }[name]
+    bump(make({"pyproject.toml": PYPROJECT, name: theirs}), "patch")  # another package's entry is not ours
+    root = make({"pyproject.toml": PYPROJECT, name: ours})
+    error = refused(root)
+    assert error.code == "unlisted" and error.details[0].path == name and command in str(error)
