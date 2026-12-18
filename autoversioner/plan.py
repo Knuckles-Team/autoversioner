@@ -50,20 +50,26 @@ def check(root: str | Path, *, released: Released | None = None, previous: Itera
     tree = _tree(root)
     found = inspect(tree)
     report = _report(found, released)
-    older = _older_versions(tree, found, previous, tags)
-    stale = sweep(tree, older, found.own_names, found.excludes) if older else []
+    named, tagged = _older_versions(tree, found, previous, tags)
+    stale = sweep(tree, named, found.own_names, found.excludes)
+    stale += sweep(tree, [v for v in tagged if v not in named], found.own_names, found.excludes, owned_only=True)
+    stale.sort(key=lambda f: (f.path, f.line, f.version))
     if not stale:
         return report
     problems = {*report.problems, *(f"stale: {finding}" for finding in stale)}
     return CheckReport(False, report.version, report.places, tuple(sorted(problems)), tuple(stale))
 
 
-def _older_versions(tree: Tree, found: Inspection, previous: Iterable[str], tags: bool) -> list[str]:
+def _older_versions(tree: Tree, found: Inspection, previous: Iterable[str], tags: bool) -> tuple[list[str], list[str]]:
+    """``(named, tagged)``: the older versions the caller named, and those only this repository once tagged."""
     current = Version.parse(found.project.version)
     named = [str(Version.parse(v)) for v in previous]
     tagged = git.version_tags(tree.root, found.project.tag_prefix) if tags and isinstance(tree, DiskTree) else []
-    older = {v for v in (*named, *tagged) if (parsed := Version.try_parse(v)) is not None and parsed < current}
-    return sorted(older)
+
+    def lower(values: Iterable[str]) -> list[str]:
+        return sorted({v for v in values if (parsed := Version.try_parse(v)) is not None and parsed < current})
+
+    return lower(named), lower(tagged)
 
 
 def _unlisted(findings: list[Finding], old: str, new: Version) -> AutoversionerError:

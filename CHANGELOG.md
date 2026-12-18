@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `check` counts a version known only from an older tag where it is ours: not in vendored, third-party, test or fixture paths, not in `go.sum` or third-party source lists, and in text only right after our own name or the word version, release or tag. A version named with `--previous` is still counted everywhere. A medulla-sized repository went from 725 stale hits to 101.
+
 ## [25.1.1] - 2026-12-18
 
 - `bump --commit` writes the commit's trailer paragraph itself: a configurable list, by default `Spec: none (release bump made by autoversioner)`. The default subject is `chore(release): v1.2.3`.

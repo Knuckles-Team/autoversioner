@@ -27,7 +27,7 @@ Governing spec: [spec.md](spec.md).
 - `AUTOVERSIONER-ENGINE-R001.20`: `tests/test_sweep.py::test_third_party_pins_and_history_are_never_rewritten_or_counted` observes that third-party pins and history are left alone and counted nowhere.
 - `AUTOVERSIONER-ENGINE-R001.21`: `tests/test_sweep.py::test_a_lock_entry_of_our_own_package_that_cannot_be_edited_is_refused_with_the_command` observes that a lock entry the tool cannot edit refuses with the command.
 - `AUTOVERSIONER-ENGINE-R001.22`: `tests/test_sweep.py::test_a_failing_hook_leaves_no_commit_no_tag_and_no_half_bump` observes that a failed hook leaves no commit, no tag and every file as it was.
-- `AUTOVERSIONER-ENGINE-R001.23`: `tests/test_sweep.py::test_check_reports_a_stale_older_version_anywhere_and_writes_nothing` observes that check lists each stale occurrence and writes nothing.
+- `AUTOVERSIONER-ENGINE-R001.23`: `tests/test_sweep.py::test_check_reports_a_stale_older_version_anywhere_and_writes_nothing` observes that check lists each stale occurrence and writes nothing. `test_a_tagged_older_version_counts_only_where_it_is_ours` observes a medulla-shaped tree: our own tagged version is found after our name or a version word, and not in vendored, test, fixture, checksum or third-party text; `test_a_version_the_caller_names_is_still_counted_everywhere` observes that a named version stays strict.
 - `AUTOVERSIONER-ENGINE-R001.24`: `tests/test_sweep.py::test_a_sibling_package_in_the_same_repository_is_caught_until_declared` observes that both spellings and a sibling package are found.
 - `AUTOVERSIONER-ENGINE-R001.25`: `tests/test_sweep.py::test_a_bump_commit_carries_the_default_spec_trailer_in_one_paragraph` observes that the commit body is one trailer paragraph that git reads as trailers.
 

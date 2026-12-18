@@ -28,6 +28,12 @@ _TOML_DEP_SEGMENTS = ("dependencies", "dev-dependencies", "build-dependencies", 
 _JSON_DEP_KEYS = frozenset({"dependencies", "devDependencies", "peerDependencies", "optionalDependencies", "overrides", "resolutions", "bundledDependencies"})
 _PEP508_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 _PIN_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+#: Directories whose files belong to someone else or are test data: a version in them is never ours.
+_THIRD_PARTY_DIRS = frozenset({"vendor", "vendored", "third_party", "third-party", "thirdparty", "node_modules", "site-packages", "testdata", "fixtures", "tests", "test", "__tests__"})
+_TEST_FILE = re.compile(r"^(test_.*|conftest)\.py$|(_tests?\.(py|rs|go)|^tests?\.rs|\.(test|spec)\.[cm]?[jt]sx?)$")
+#: What ties a bare version in text to this project: it follows our own name, or a word that says it is a version.
+_VERSION_WORD = re.compile(r"(?<![A-Za-z0-9_])(?:version|release|tag)[\s\"'=:]{1,5}v?$", re.IGNORECASE)
+_TIE_WINDOW = 32
 _LOCK_COMMANDS = {
     "poetry.lock": "run `poetry lock`",
     "yarn.lock": "run `yarn install --mode update-lockfile`",
@@ -186,8 +192,32 @@ def _hint(rel: str, internal: str | None, base: str) -> tuple[str, str]:
     return "text that names the version", "declare it under `extra` with a template, or exclude it with a reason"
 
 
-def sweep(tree: Tree, versions: Iterable[str], own_names: Iterable[str], excludes: tuple[Exclude, ...] = ()) -> list[Finding]:
-    """Every occurrence of any of ``versions`` in the swept files that no type excuses and no exclusion covers."""
+def _third_party_path(rel: str) -> bool:
+    """A vendored or third-party tree, test code or data, a go checksum list or a third-party source list: not ours to version."""
+    parts = rel.lower().split("/")
+    base = parts[-1]
+    return bool(_THIRD_PARTY_DIRS.intersection(parts[:-1])) or bool(_TEST_FILE.search(base)) or base == "go.sum" or base.startswith(("third-party", "third_party", "thirdparty"))
+
+
+def _ours(text: str, offset: int, own: frozenset[str]) -> bool:
+    """Does the version at ``offset`` plausibly name this project's own version? It must stand right after our own name
+    (``demo-2.27.0``, ``demo 2.27.0``, ``demo==2.27.0``) or right after the word ``version``, ``release`` or ``tag``.
+    A number elsewhere on the line, such as one in a list of other packages' versions, does not."""
+    start = max(text.rfind("\n", 0, offset) + 1, offset - _TIE_WINDOW)
+    before = text[start:offset]
+    if _VERSION_WORD.search(before):
+        return True
+    squeezed = _NORMALISE.sub("-", before).lower()
+    return any(re.search(re.escape(name) + r"[a-z0-9-]{0,12}[\s=<>~!@:]{0,4}v?$", squeezed) for name in own)
+
+
+def sweep(tree: Tree, versions: Iterable[str], own_names: Iterable[str], excludes: tuple[Exclude, ...] = (), *, owned_only: bool = False) -> list[Finding]:
+    """Every occurrence of any of ``versions`` in the swept files that no type excuses and no exclusion covers.
+
+    With ``owned_only`` (the versions are merely ones this repository once tagged, so another product may share the
+    number) a version in a vendored or third-party tree or in test code, and a bare version in text that neither follows our own name
+    nor a word like ``version`` or ``release``, is not ours and is not counted.
+    """
     wanted = sorted({v for v in versions if v})
     if not wanted:
         return []
@@ -197,7 +227,7 @@ def sweep(tree: Tree, versions: Iterable[str], own_names: Iterable[str], exclude
     for rel in tree.swept():
         base = rel.rsplit("/", 1)[-1]
         lowered = base.lower()
-        if _CHANGELOG.match(base):
+        if _CHANGELOG.match(base) or (owned_only and _third_party_path(rel)):
             continue
         data = tree.read(rel)
         if data is None or b"\0" in data[:8192]:
@@ -220,6 +250,8 @@ def sweep(tree: Tree, versions: Iterable[str], own_names: Iterable[str], exclude
             else:
                 excuse = internal = None
             if excuse is not None:
+                continue
+            if owned_only and internal is None and not _ours(text, match.start(), own):
                 continue
             context, hint = _hint(rel, internal, lowered)
             findings.append(Finding(rel, _line_of(text, match.start()), match.group(0), context, hint, line[:160]))
