@@ -40,14 +40,34 @@ def staged_paths(root: Path) -> list[str]:
 
 
 def commit(root: Path, paths: list[str], message: str) -> str:
+    """Commit exactly ``paths`` with the repository's hooks. A failed commit leaves nothing staged."""
     if not is_checkout(root):
         raise AutoversionerError("git-failed", "commit requested but the root is not a git checkout")
     other = [p for p in staged_paths(root) if p not in paths]
     if other:
         raise AutoversionerError("dirty", f"other changes are staged: {', '.join(other)}")
     run(root, "add", "--", *paths)
-    run(root, "commit", "-m", message, "--", *paths)
+    done = run(root, "commit", "-m", message, "--", *paths, check=False)
+    if done.returncode != 0:
+        unstage(root, paths)
+        raise AutoversionerError("git-failed", f"git commit failed: {(done.stderr.strip() or done.stdout.strip())[-600:]}")
     return run(root, "rev-parse", "HEAD").stdout.strip()
+
+
+def unstage(root: Path, paths: list[str]) -> None:
+    """Put ``paths`` back to unstaged. Works before the first commit too."""
+    if run(root, "rev-parse", "-q", "--verify", "HEAD", check=False).returncode == 0:
+        run(root, "reset", "-q", "--", *paths, check=False)
+    else:
+        run(root, "rm", "-q", "--cached", "--", *paths, check=False)
+
+
+def version_tags(root: Path, prefix: str) -> list[str]:
+    """The version text of every tag that starts with ``prefix`` and is followed by a digit."""
+    if not is_checkout(root):
+        return []
+    names = run(root, "tag", "--list", f"{prefix}[0-9]*", check=False).stdout.split()
+    return sorted({name[len(prefix) :] for name in names})
 
 
 def tag_exists(root: Path, name: str) -> bool:

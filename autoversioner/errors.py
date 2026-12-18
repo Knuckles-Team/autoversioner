@@ -20,22 +20,28 @@ CODES = (
     "no-dependency",
     "not-newer",
     "unreachable",
+    "unlisted",
+    "tag-uncommitted",
 )
 
 
 class AutoversionerError(Exception):
     """A refusal. ``code`` is one of :data:`CODES`; ``path`` is repository-relative when known."""
 
-    def __init__(self, code: str, message: str, path: str | None = None) -> None:
+    def __init__(self, code: str, message: str, path: str | None = None, details: tuple[Any, ...] = ()) -> None:
         super().__init__(message)
         if code not in CODES:
             raise ValueError(f"unknown error code {code!r}")
         self.code = code
         self.message = message
         self.path = path
+        self.details = details
 
     def to_dict(self) -> dict[str, Any]:
-        return {"error": {"code": self.code, "message": self.message, "path": self.path}}
+        error: dict[str, Any] = {"code": self.code, "message": self.message, "path": self.path}
+        if self.details:
+            error["details"] = [d.to_dict() if hasattr(d, "to_dict") else d for d in self.details]
+        return {"error": error}
 
     def __str__(self) -> str:
         where = f" ({self.path})" if self.path else ""

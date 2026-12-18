@@ -93,12 +93,14 @@ def test_a_file_changed_since_the_plan_is_refused_and_nothing_is_written(make):
 
 
 def test_symlink_is_refused(make, tmp_path):
-    root = make({"real.toml": PYPROJECT})
-    (root / "pyproject.toml").symlink_to("real.toml")
+    root = make({})
+    real = tmp_path.parent / f"{tmp_path.name}-real.toml"
+    real.write_text(PYPROJECT)
+    (root / "pyproject.toml").symlink_to(real)
     with pytest.raises(AutoversionerError) as err:
         bump(root, "patch")
     assert err.value.code == "symlink"
-    assert 'version = "1.2.3"' in read(root, "real.toml")
+    assert 'version = "1.2.3"' in real.read_text()
 
 
 def test_windows_paths_are_normalised(make):
@@ -163,7 +165,7 @@ def test_a_tag_is_never_moved(repo):
     git(repo, "tag", "v1.2.4")
     before = snapshot(repo)
     with pytest.raises(AutoversionerError) as err:
-        bump(repo, "patch", tag=True)
+        bump(repo, "patch", commit=True, tag=True)
     assert err.value.code == "tag-exists" and snapshot(repo) == before
 
 

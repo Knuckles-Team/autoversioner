@@ -82,3 +82,30 @@ def same_version(left: str, right: str) -> bool:
     if a is not None and b is not None:
         return a == b
     return left == right
+
+
+# A version is a token: it does not continue into more digits, more dotted parts, a letter, or a pre-release or local suffix.
+TOKEN_AFTER = r"(?![0-9A-Za-z_])(?!\.[0-9])(?![-.+](?:dev|rc|a|b|alpha|beta|post|pre|c)[0-9])(?!\+[0-9A-Za-z])"
+TOKEN_BEFORE = r"(?<![0-9])(?<![0-9]\.)"
+
+
+def spellings(text: str) -> tuple[str, ...]:
+    """Every way one version is written: the given text, and the PEP 440 and semver forms of a dev build."""
+    parsed = Version.try_parse(text)
+    return tuple(sorted({text, *(() if parsed is None else (parsed.render("pep440"), parsed.render("semver")))}))
+
+
+def token_pattern(versions: list[str] | tuple[str, ...]) -> re.Pattern[str]:
+    """Match any of ``versions`` as a whole token: ``3.3.5`` is not in ``13.3.5``, ``3.3.50``, ``3.3.5.1`` or ``3.3.5rc1``."""
+    forms = sorted({form for v in versions for form in spellings(v)}, key=lambda f: (-len(f), f))
+    return re.compile(TOKEN_BEFORE + "(?:" + "|".join(re.escape(f) for f in forms) + ")" + TOKEN_AFTER)
+
+
+def token_leads_cleanly(text: str, start: int) -> bool:
+    """A letter or underscore before the match is allowed only as the ``v`` of a tag such as ``v3.3.5``."""
+    if start == 0:
+        return True
+    before = text[start - 1]
+    if not (before.isalpha() or before == "_"):
+        return True
+    return before in "vV" and (start == 1 or not (text[start - 2].isalnum() or text[start - 2] == "_"))

@@ -21,8 +21,10 @@ def _parser() -> argparse.ArgumentParser:
     common.add_argument("--json", action="store_true", help="print one JSON document")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("show", parents=[common], help="print the version and the places that carry it")
-    chk = sub.add_parser("check", parents=[common], help="exit 1 unless every place agrees")
+    chk = sub.add_parser("check", parents=[common], help="exit 1 unless every place agrees and no older version remains in the tree; writes nothing")
     chk.add_argument("--released", action="store_true", help=RELEASED_HELP)
+    chk.add_argument("--previous", action="append", default=[], metavar="VERSION", help="an older version that must not remain anywhere (repeatable)")
+    chk.add_argument("--no-tags", action="store_true", help="do not treat the repository's own lower version tags as older versions")
     for name, text in (
         ("plan", "print the files a change would touch; write nothing"),
         ("bump", "change the version in every place"),
@@ -31,8 +33,8 @@ def _parser() -> argparse.ArgumentParser:
         step = sub.add_parser(name, parents=[common], help=text)
         step.add_argument("target", help="major, minor, patch, or X.Y.Z[.devN]")
         if name != "plan":
-            step.add_argument("--commit", action="store_true", help="commit the change")
-            step.add_argument("--tag", action="store_true", help="tag the new version (annotated, never moved)")
+            step.add_argument("--commit", action="store_true", help="commit the change with the repository's hooks; a failed hook leaves every file as it was")
+            step.add_argument("--tag", action="store_true", help="also tag the new version (annotated, never moved); needs --commit")
             step.add_argument("--allow-dirty", action="store_true", help="edit files that have uncommitted changes")
             step.add_argument("--message", help="commit message")
         step.add_argument("--released", action="store_true", help=RELEASED_HELP)
@@ -80,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
             project = detect(args.root)
             print(json.dumps(project.to_dict(), indent=2) if args.json else _show(project), file=out)
         elif args.command == "check":
-            report = check(args.root, released=released_versions(args.root) if args.released else None)
+            report = check(args.root, released=released_versions(args.root) if args.released else None, previous=args.previous, tags=not args.no_tags)
             print(json.dumps(report.to_dict(), indent=2) if args.json else _report_text(report), file=out)
             return 0 if report.ok else 1
         elif args.command in ("plan", "bump", "set"):

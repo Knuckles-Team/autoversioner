@@ -15,6 +15,9 @@
 - D-1: One source per repository, so a bump has one number to start from. A second source would need a rule for which wins; it is refused instead.
 - D-2: Mirrors come from the lock file, manifests and image pins of the package itself. A text search would also rewrite a dependency that has the same number.
 - D-3: A duplicate of the version is deleted before it is declared. A declared place needs a reason.
+- D-5: The tool reads the whole tree after a plan and refuses what remains (the sweep). The sweep never rewrites, so D-2 holds: a text match proposes nothing, it only stops a release. The old tool rewrote only the files its configuration listed, so a new file that named the version was missed.
+- D-6: Each occurrence has a type. A third-party pin, a lock entry of another package and a changelog's history are not ours. Everything else is, and only a declared exclusion with a reason excuses it.
+- D-7: A tag follows its commit, and a failed hook restores every file, so a bump never leaves a half-made release.
 - D-4: A calendar version is not supported. A range needs a major step to mean a break.
 
 ## Gap sweep

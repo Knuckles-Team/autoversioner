@@ -65,11 +65,30 @@ class PlaceState:
 
 
 @dataclass(frozen=True)
+class Finding:
+    """One occurrence of an older version that no place rewrites and no declared exclusion covers."""
+
+    path: str
+    line: int
+    version: str
+    context: str  # what the occurrence is, so the reader knows why it counts
+    hint: str  # the one thing to do about it
+    excerpt: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return as_dict(self)
+
+    def __str__(self) -> str:
+        return f"{self.path}:{self.line}: {self.version} ({self.context}); {self.hint}"
+
+
+@dataclass(frozen=True)
 class CheckReport:
     ok: bool
     version: str | None
     places: tuple[PlaceState, ...] = ()
     problems: tuple[str, ...] = ()
+    stale: tuple[Finding, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return as_dict(self)

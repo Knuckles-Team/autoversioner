@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- A bump reads the whole tree and refuses, with file and line, when an older version remains that no place rewrites and no declared exclusion covers.
+- A version is matched as a whole token, so `1.2.3` is not found in `1.2.30` or `1.2.3.1`.
+- `check` reports every stale older version in the tree and exits 1.
+- A failed commit hook leaves no commit, no tag and every file as it was; a tag needs its commit.
+
 ## [25.0.1] - 2026-12-17
 
 - 25.0.0 was never published (the index refused the source-commit stamp), so this is the first release; the tag `v25.0.0` stays on the commit whose publish failed.

@@ -8,13 +8,15 @@ import hashlib
 import os
 import shutil
 import tempfile
+from collections.abc import Iterable
 from pathlib import Path
 
 from autoversioner import git
 from autoversioner.detect import Inspection, Slot, inspect
 from autoversioner.errors import AutoversionerError
-from autoversioner.model import Change, CheckReport, Edit, Place, PlaceState, Plan, Project, Receipt
+from autoversioner.model import Change, CheckReport, Edit, Finding, Place, PlaceState, Plan, Project, Receipt
 from autoversioner.released import Released
+from autoversioner.sweep import sweep
 from autoversioner.tree import DiskTree, OverlayTree, Tree
 from autoversioner.version import PARTS, Version, same_version
 
@@ -38,10 +40,34 @@ def _with_root(project: Project, tree: Tree) -> Project:
     return replace(project, root=_label(tree))
 
 
-def check(root: str | Path, *, released: Released | None = None) -> CheckReport:
-    """Do the places agree? With ``released``, is the version also higher than every release in it?"""
+def check(root: str | Path, *, released: Released | None = None, previous: Iterable[str] = (), tags: bool = True) -> CheckReport:
+    """Do the places agree, and does no older version remain anywhere in the tree? Writes nothing.
+
+    The older versions are the ``previous`` ones named by the caller and, with ``tags``, every lower version this
+    repository has tagged. With ``released``, the version must also be higher than every release in it.
+    """
     tree = _tree(root)
-    return _report(inspect(tree), released)
+    found = inspect(tree)
+    report = _report(found, released)
+    older = _older_versions(tree, found, previous, tags)
+    stale = sweep(tree, older, found.own_names, found.excludes) if older else []
+    if not stale:
+        return report
+    problems = {*report.problems, *(f"stale: {finding}" for finding in stale)}
+    return CheckReport(False, report.version, report.places, tuple(sorted(problems)), tuple(stale))
+
+
+def _older_versions(tree: Tree, found: Inspection, previous: Iterable[str], tags: bool) -> list[str]:
+    current = Version.parse(found.project.version)
+    named = [str(Version.parse(v)) for v in previous]
+    tagged = git.version_tags(tree.root, found.project.tag_prefix) if tags and isinstance(tree, DiskTree) else []
+    older = {v for v in (*named, *tagged) if (parsed := Version.try_parse(v)) is not None and parsed < current}
+    return sorted(older)
+
+
+def _unlisted(findings: list[Finding], old: str, new: Version) -> AutoversionerError:
+    shown = "; ".join(str(f) for f in findings[:30]) + (f"; and {len(findings) - 30} more" if len(findings) > 30 else "")
+    return AutoversionerError("unlisted", f"{len(findings)} occurrence(s) of {old} would stay after the bump to {new}: {shown}", findings[0].path, tuple(findings))
 
 
 def _report(found: Inspection, released: Released | None = None) -> CheckReport:
@@ -153,6 +179,11 @@ def plan(root: str | Path, target: str, *, repair: bool = False, date: str | Non
     after, edits = _apply_slots(tree, found.slots, new, day)
     if edits:
         _verify(tree, after, new, project)
+        older = {slot.found for slot in found.slots if slot.mode == "value"} | {str(old)}
+        older = {v for v in older if not same_version(v, str(new))}
+        left = sweep(OverlayTree(tree, after), sorted(older), found.own_names, found.excludes)
+        if left:
+            raise _unlisted(left, str(old), new)
     return Plan("version", str(old), str(new), project, tuple(edits), notes=notes)
 
 
@@ -167,7 +198,8 @@ def _verify(tree: Tree, after: dict[str, bytes], new: Version, project: Project)
         raise AutoversionerError("malformed", "the edit changed which places carry the version")
 
 
-def _write_all(root: Path, plan_: Plan) -> None:
+def _write_all(root: Path, plan_: Plan) -> dict[Path, bytes]:
+    """Write every edit or none. Returns the original bytes of each file, for a caller that must put them back."""
     done: list[tuple[Path, bytes]] = []
     temps: list[Path] = []
     try:
@@ -194,6 +226,7 @@ def _write_all(root: Path, plan_: Plan) -> None:
         for target, temp, original in staged:
             os.replace(temp, target)
             done.append((target, original))
+        return dict(done)
     except BaseException as exc:
         for target, original in reversed(done):
             with contextlib.suppress(OSError):
@@ -228,25 +261,30 @@ def apply(
     if not plan_.edits:
         return Receipt(str(root), plan_.old, plan_.new)
     tag_name = f"{plan_.project.tag_prefix}{plan_.new}"
+    if tag and not commit:
+        raise AutoversionerError("tag-uncommitted", f"{tag_name} would point at a commit that does not carry the new version; commit the change (with its hooks) first, then tag")
     if tag and git.is_checkout(root) and git.tag_exists(root, tag_name):
         raise AutoversionerError("tag-exists", f"the tag {tag_name} already exists; it is never moved")
     if not allow_dirty:
         dirty = git.dirty_paths(root, [e.path for e in plan_.edits])
         if dirty:
             raise AutoversionerError("dirty", "uncommitted changes in files the plan edits: " + ", ".join(dirty))
-    _write_all(root, plan_)
+    originals = _write_all(root, plan_)
     sha = None
-    if commit or tag:
+    if commit:
+        subject = message or (f"chore(release): {plan_.new}" if plan_.kind == "version" else f"chore(deps): range to {plan_.new}")
         try:
-            if commit:
-                subject = message or (f"chore(release): {plan_.new}" if plan_.kind == "version" else f"chore(deps): range to {plan_.new}")
-                sha = git.commit(root, [e.path for e in plan_.edits], subject)
-            if tag:
-                if not commit and not git.is_checkout(root):
-                    raise AutoversionerError("git-failed", "tag requested but the root is not a git checkout")
-                git.create_tag(root, tag_name, f"{tag_name}")
+            sha = git.commit(root, [e.path for e in plan_.edits], subject)
         except AutoversionerError as exc:
-            raise AutoversionerError(exc.code, f"the files were written but: {exc.message}", exc.path) from exc
+            for target, original in originals.items():
+                with contextlib.suppress(OSError):
+                    _restore(target, original)
+            raise AutoversionerError(exc.code, f"{exc.message}; no commit and no tag were made and every file is back as it was", exc.path) from exc
+    if tag:
+        try:
+            git.create_tag(root, tag_name, f"{tag_name}")
+        except AutoversionerError as exc:
+            raise AutoversionerError(exc.code, f"the commit {sha} was made but: {exc.message}", exc.path) from exc
     return Receipt(str(root), plan_.old, plan_.new, tuple(sorted(e.path for e in plan_.edits)), sha, tag_name if tag else None)
 
 
@@ -265,5 +303,8 @@ def tag_current(root: str | Path, *, message: str | None = None) -> Receipt:
         raise AutoversionerError("drift", "the places disagree: " + "; ".join(sorted(found.problems)))
     project = _with_root(found.project, tree)
     name = f"{project.tag_prefix}{project.version}"
+    dirty = git.dirty_paths(Path(project.root), sorted({slot.path for slot in found.slots}))
+    if dirty:
+        raise AutoversionerError("dirty", f"{name} would point at a commit that lacks uncommitted changes in: " + ", ".join(dirty))
     git.create_tag(Path(project.root), name, message or name)
     return Receipt(project.root, project.version, project.version, (), None, name)

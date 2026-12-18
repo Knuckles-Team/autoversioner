@@ -63,6 +63,10 @@ class Tree:
     def files(self) -> list[str]:
         raise NotImplementedError
 
+    def swept(self) -> list[str]:
+        """Every file a sweep for stale versions reads. Defaults to :meth:`files`."""
+        return self.files()
+
     def text(self, rel: str) -> str | None:
         data = self.read(rel)
         if data is None:
@@ -105,6 +109,19 @@ class DiskTree(Tree):
             self._files = found
         return self._files
 
+    def swept(self) -> list[str]:
+        """The files git tracks plus the ones it would add (not ignored), at any depth; the walk without git."""
+        from autoversioner import git
+
+        if git.is_checkout(self.root):
+            listed = git.run(self.root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout
+            return sorted({p for p in listed.split("\0") if p})
+        found: list[str] = []
+        for dirpath, dirnames, filenames in os.walk(self.root):
+            dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+            found += [Path(dirpath, name).relative_to(self.root).as_posix() for name in sorted(filenames)]
+        return found
+
 
 class OverlayTree(Tree):
     """The base tree with some files replaced."""
@@ -118,3 +135,6 @@ class OverlayTree(Tree):
 
     def files(self) -> list[str]:
         return sorted(set(self.base.files()) | set(self.replaced))
+
+    def swept(self) -> list[str]:
+        return sorted(set(self.base.swept()) | set(self.replaced))

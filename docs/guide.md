@@ -5,9 +5,9 @@
 | Command | Does |
 |---|---|
 | `show` | Prints the version, the source file and every mirror and declared place. |
-| `check` | Exits 1 unless every place agrees. |
+| `check` | Exits 1 unless every place agrees and no older version remains anywhere in the tree. Writes nothing. Options: `--previous VERSION` (repeatable), `--no-tags`, `--released`. |
 | `plan TARGET` | Shows the files and values a change would touch. Writes nothing. |
-| `bump TARGET` | Writes the change. Options: `--commit`, `--tag`, `--allow-dirty`, `--message`, `--date`. |
+| `bump TARGET` | Writes the change. Options: `--commit` (runs the hooks; a failed hook leaves every file as it was), `--tag` (needs `--commit`), `--allow-dirty`, `--message`, `--date`. |
 | `set VERSION` | Writes one version into every place, even when they disagreed. |
 | `tag` | Tags the current version. Refuses a tag that exists. |
 | `range DEPENDENCY --floor F [--ceiling C] [--apply]` | Rewrites the range of one dependency. |
@@ -29,8 +29,27 @@
 | `dirty` | A file to edit has uncommitted changes. |
 | `symlink` | A file to edit is a symbolic link. |
 | `tag-exists` | The tag is taken. |
+| `tag-uncommitted` | A tag was asked for without the commit that carries the version. |
+| `unlisted` | An older version remains in a file that nothing rewrites and no exclusion covers. The error lists file and line. |
 | `write-failed`, `git-failed` | The system refused; originals were restored. |
 | `no-dependency` | The dependency named for `range` is declared nowhere. |
+
+## Every older version
+
+After a plan, the tool reads every file git tracks or would add and refuses the change when the previous version
+(or any other version a place carried) remains as a whole token. A third-party dependency pin, a lock entry of another
+package and a changelog's history are not counted. Anything else is, including a pin on our own package and a nested
+manifest. Declare it, or exclude it with a reason:
+
+```toml
+[[tool.autoversioner.exclude]]
+path = "docs/history.md"        # or glob = "docs/**/*.md"
+contains = "first shipped"      # optional: only lines with this text
+reason = "quotes the first release"
+```
+
+`check` runs the same read for every older version it knows: the ones named with `--previous` and every lower version
+tag of the repository.
 
 ## Library
 

@@ -11,6 +11,7 @@ Standard library only, Python 3.12 or newer. Read `.specify/memory/constitution.
 | `autoversioner/tomltext.py`, `jsontext.py` | Locate values as spans inside TOML and JSON text, so an edit changes nothing else. |
 | `autoversioner/tree.py` | A read-only view of the files: on disk, or as they would be after a plan. |
 | `autoversioner/detect.py` | The one source, its mirrors, and the declared extras, as editable spans. |
+| `autoversioner/sweep.py` | Reads the whole tree for an older version and types each occurrence. Never writes. |
 | `autoversioner/plan.py` | `check`, `plan`, `apply`, `bump`: verify in memory, write atomically. |
 | `autoversioner/ranges.py`, `refs.py` | Dependency ranges (`plan_range`, `contract_range`) and read-only references (`references`, `admits`, `new_spec`). |
 | `autoversioner/git.py` | Optional commit and tag. Never forces, never moves a tag. |

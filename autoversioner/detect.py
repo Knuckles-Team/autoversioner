@@ -16,7 +16,10 @@ from typing import Any
 from autoversioner import jsontext, tomltext
 from autoversioner.errors import AutoversionerError
 from autoversioner.model import Place, Project
+from autoversioner.sweep import Exclude, parse_excludes
 from autoversioner.tree import Tree, clean_relative, join
+from autoversioner.version import TOKEN_AFTER as _AFTER
+from autoversioner.version import TOKEN_BEFORE as _BEFORE
 from autoversioner.version import same_version
 
 _VERSION_RE = r"\d+\.\d+\.\d+(?:[.-]dev\d+)?"
@@ -51,6 +54,8 @@ class Inspection:
     project: Project
     slots: list[Slot]
     problems: list[str]  # detection-time findings that make a repository inconsistent
+    own_names: frozenset[str] = frozenset()  # every package this repository publishes
+    excludes: tuple[Exclude, ...] = ()  # declared reasons to leave an older version where it is
 
 
 def _line_of(text: str, offset: int) -> int:
@@ -181,7 +186,7 @@ def _uv_lock_slot(tree: Tree, base: str, name: str) -> Slot | None:
 
 def _dockerfile_slots(tree: Tree, name: str) -> list[Slot]:
     parts = [re.escape(p) for p in _NORMALISE.split(name) if p]
-    pattern = re.compile(r"(?<![\w.-])" + r"[-_.]+".join(parts) + r"(?:\[[^\]]*\])?==(" + _VERSION_RE + ")", re.IGNORECASE)
+    pattern = re.compile(r"(?<![\w.-])" + r"[-_.]+".join(parts) + r"(?:\[[^\]]*\])?==(" + _VERSION_RE + ")" + _AFTER, re.IGNORECASE)
     slots: list[Slot] = []
     for rel in tree.files():
         if rel.count("/") > 3 or not _DOCKERFILE.search(rel):
@@ -234,7 +239,7 @@ def _package_json(tree: Tree, base: str, role: str) -> tuple[list[Slot], dict[st
 # --------------------------------------------------------------------------------------------------------------- cargo
 
 
-def _cargo(tree: Tree, base: str, role: str, notes: list[str]) -> tuple[list[Slot], str | None, dict[str, Any] | None]:
+def _cargo(tree: Tree, base: str, role: str, notes: list[str], names: set[str] | None = None) -> tuple[list[Slot], str | None, dict[str, Any] | None]:
     """Version slots of a Cargo project rooted at ``base``: manifests, workspace members, intra-workspace deps, Cargo.lock."""
     path = join(base, "Cargo.toml")
     root = _read_toml(tree, path)
@@ -302,6 +307,8 @@ def _cargo(tree: Tree, base: str, role: str, notes: list[str]) -> tuple[list[Slo
                 value = tomltext.string_value(manifest.text, entry)
                 if value and re.fullmatch(_VERSION_RE, value[2]):
                     slots.append(Slot(manifest_path, "cargo-toml", "mirror", value[0], value[1], value[2], entry.line, "semver"))
+    if names is not None:
+        names.update(members)
     lock_path = join(base, "Cargo.lock")
     lock = _read_toml(tree, lock_path)
     if lock is not None and members:
@@ -379,7 +386,7 @@ def _declared(tree: Tree, cfg: dict[str, Any]) -> list[Slot]:
                 raise AutoversionerError("malformed", f"the glob {item['glob']!r} matches no file")
         expected = int(item.get("count", 1))
         head, tail = template.split("{version}")
-        matcher = re.compile(re.escape(head) + "(" + _VERSION_RE + ")" + re.escape(tail))
+        matcher = re.compile(re.escape(head) + _BEFORE + "(" + _VERSION_RE + ")" + (re.escape(tail) if tail else _AFTER))
         for rel in targets:
             text = tree.text(rel)
             if text is None:
@@ -403,7 +410,7 @@ def _declared(tree: Tree, cfg: dict[str, Any]) -> list[Slot]:
     return slots
 
 
-def _declared_manifests(tree: Tree, cfg: dict[str, Any], notes: list[str]) -> list[Slot]:
+def _declared_manifests(tree: Tree, cfg: dict[str, Any], notes: list[str], names: set[str]) -> list[Slot]:
     slots: list[Slot] = []
     for item in cfg.get("manifest", []):
         if not isinstance(item, dict) or not str(item.get("reason", "")).strip():
@@ -411,14 +418,18 @@ def _declared_manifests(tree: Tree, cfg: dict[str, Any], notes: list[str]) -> li
         rel = clean_relative(str(item.get("path", "")))
         base, _, filename = rel.rpartition("/")
         if filename == "Cargo.toml":
-            found, _, _ = _cargo(tree, base, "mirror", notes)
+            found, _, _ = _cargo(tree, base, "mirror", notes, names)
         elif filename == "package.json":
-            found, _ = _package_json(tree, base, "mirror")
+            found, data = _package_json(tree, base, "mirror")
+            if data and isinstance(data.get("name"), str):
+                names.add(data["name"])
         elif filename == "pyproject.toml":
             py = _read_toml(tree, rel)
             slot = py.version_slot(("project", "version"), "pyproject", "mirror", "pep440") if py else None
             found = [slot] if slot else []
             name = py.data.get("project", {}).get("name") if py else None
+            if name:
+                names.add(str(name))
             lock = _uv_lock_slot(tree, base, str(name)) if name else None
             if lock:
                 found.append(lock)
@@ -473,7 +484,8 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
             source_kind = "setuptools-file" if source.kind == "version-file" else "setuptools-attr"
             ecosystem = "python"
     npm_slots, npm_data = _package_json(tree, "", "mirror")
-    cargo_slots, cargo_name, cargo_data = _cargo(tree, "", "mirror", notes)
+    own_names: set[str] = {name} if name else set()
+    cargo_slots, cargo_name, cargo_data = _cargo(tree, "", "mirror", notes, own_names)
     if source is None:
         if npm_slots:
             source = Slot(**{**npm_slots[0].__dict__, "role": "source"})
@@ -505,7 +517,10 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
         slots += [s for s in cargo_slots if s is not source]
         slots += npm_slots
     cfg = _config(py, npm_data, cargo_data, source_kind)
-    slots += _declared_manifests(tree, cfg, notes)
+    if npm_data and isinstance(npm_data.get("name"), str):
+        own_names.add(npm_data["name"])
+    own_names.add(name or "")
+    slots += _declared_manifests(tree, cfg, notes, own_names)
     slots += _declared(tree, cfg)
     changelog = _changelog_slot(tree, "") if cfg.get("changelog", True) is not False else None
     if changelog:
@@ -560,4 +575,4 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
             continue  # a heading for the next release may be written before the bump; never a drift
         elif not same_version(slot.found, source.found):
             problems.append(f"{slot.path}: {slot.kind} says {slot.found}, the source says {source.found}")
-    return Inspection(project, unique, problems)
+    return Inspection(project, unique, problems, frozenset(n for n in own_names if n), parse_excludes(tree, cfg, _glob))

@@ -2,7 +2,7 @@
 
 This repository inherits the [organization constitution](https://github.com/Knuckles-Team/pipelines/blob/main/.specify/memory/constitution.md). Every article of that constitution applies here. This file adds only the rules and limits of this repository.
 
-**Inherits**: organization constitution | **Version**: 1.0.0 | **Ratified**: 2026-12-17 | **Last amended**: 2026-12-17
+**Inherits**: organization constitution | **Version**: 1.1.0 | **Ratified**: 2026-12-17 | **Last amended**: 2026-12-17
 
 ## Organization standards
 
@@ -38,9 +38,9 @@ Every edit is computed in memory, read back as a whole, and written atomically, 
 
 ### R-IV. Structure, not text search
 
-A place that carries the version is found from project metadata and edited by span. The only text match is a template a repository declares with a reason.
+A place that carries the version is found from project metadata and edited by span. The only text that is rewritten is a template a repository declares with a reason. A read of the whole tree may refuse a change that leaves an older version behind, and a declared exclusion with a reason is the only way past it. This amends R-IV in 1.1.0: the sweep never writes, and it closes the gap where a file nobody listed kept the old number.
 
-**Enforced by:** `tests/test_places.py::test_only_the_project_table_version_changes`.
+**Enforced by:** `tests/test_places.py::test_only_the_project_table_version_changes` and `tests/test_sweep.py::test_an_unlisted_file_that_names_the_version_refuses_the_bump`.
 
 **Plan check:** Does a new place come from metadata, or from a declared template with a reason?
 

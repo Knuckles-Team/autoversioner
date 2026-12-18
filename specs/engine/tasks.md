@@ -19,3 +19,10 @@ Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requireme
 - [ ] T015 [US1] AUTOVERSIONER-ENGINE-R001.15 The package uses only the standard library.
 - [ ] T016 [US1] AUTOVERSIONER-ENGINE-R001.16 A version tag publishes and a push to main publishes nothing.
 - [ ] T017 [US1] AUTOVERSIONER-ENGINE-R001.17 A version is compared with the released versions: `released.py` reads the index and tags, `check` and `plan` take the result, the CLI exposes `--released`, and the release workflow runs it before the publish.
+- [ ] T018 [US3] AUTOVERSIONER-ENGINE-R001.18 Every occurrence of the previous version is rewritten or named.
+- [ ] T019 [US3] AUTOVERSIONER-ENGINE-R001.19 A version is matched as a whole token.
+- [ ] T020 [US3] AUTOVERSIONER-ENGINE-R001.20 Each occurrence has a type, and only our own are counted.
+- [ ] T021 [US3] AUTOVERSIONER-ENGINE-R001.21 A lock entry of our own package is moved or refused with the command.
+- [ ] T022 [US3] AUTOVERSIONER-ENGINE-R001.22 A commit follows its hooks and a tag follows its commit.
+- [ ] T023 [US3] AUTOVERSIONER-ENGINE-R001.23 Check reports a stale older version anywhere.
+- [ ] T024 [US3] AUTOVERSIONER-ENGINE-R001.24 Every spelling and every package of one repository is covered.

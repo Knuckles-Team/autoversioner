@@ -23,7 +23,7 @@ One library finds the version source of a repository, plans a change in memory, 
 - R-I: pass. The package has no dependency.
 - R-II: pass. Nothing reaches a second repository.
 - R-III: pass. A plan is verified before apply and apply is atomic.
-- R-IV: pass. Places come from metadata; text templates are declared with a reason.
+- R-IV: pass. Places come from metadata and are edited by span. A text sweep only reads: it refuses what no place rewrites, and a declared exclusion carries a reason.
 - R-V: pass. Tests cover CRLF and backslash paths.
 
 ## Project Structure
@@ -38,7 +38,7 @@ The unknowns and their resolutions are in [research.md](research.md).
 
 - **Owner.** autoversioner owns versions inside one repository. repository-manager owns versions across repositories.
 - **Cohesion.** Each module has one reason to change: parsing text, finding places, planning, writing, ranges.
-- **Dependency direction.** `cli` depends on `plan`, `ranges` and `refs`; those depend on `detect`, which depends on the text modules. Nothing points back.
+- **Dependency direction.** `cli` depends on `plan`, `ranges` and `refs`; those depend on `detect` and `sweep`, which depend on the text modules. Nothing points back.
 - **Interface depth.** Seven functions and the result types are the public interface.
 - **Special cases.** The changelog heading never counts as drift, because a heading may be written before the bump.
 - **State.** None. Every call reads the files and returns data.

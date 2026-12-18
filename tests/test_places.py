@@ -37,9 +37,16 @@ def test_python_static_with_every_mirror(make):
 
 
 def test_only_the_project_table_version_changes(make):
-    root = make({"pyproject.toml": '[tool.other]\nversion = "1.2.3"\n[project]\nname = "p"\nversion = "1.2.3"  # keep\n'})
+    other = '[tool.other]\nversion = "1.2.3"\n[project]\nname = "p"\nversion = "1.2.3"  # keep\n'
+    root = make({"pyproject.toml": other})
+    with pytest.raises(AutoversionerError) as err:
+        bump(root, "patch")  # a second table that names the same number is not ours to rewrite, and not ours to ignore silently
+    assert err.value.code == "unlisted" and "pyproject.toml:2" in str(err.value)
+    assert read(root, "pyproject.toml") == other
+    declared = other + '[[tool.autoversioner.exclude]]\npath = "pyproject.toml"\ncontains = \'version = "1.2.3"\'\nreason = "another tool keeps its own number"\n'
+    (root / "pyproject.toml").write_text(declared)
     bump(root, "patch")
-    assert read(root, "pyproject.toml") == '[tool.other]\nversion = "1.2.3"\n[project]\nname = "p"\nversion = "1.2.4"  # keep\n'
+    assert read(root, "pyproject.toml") == declared.replace('version = "1.2.3"  # keep', 'version = "1.2.4"  # keep')
 
 
 def test_setuptools_attr_dynamic_version(make):
@@ -169,8 +176,10 @@ def test_nested_manifest_needs_a_declaration(make):
     )
     project = detect(root)
     assert "native/Cargo.toml" in " ".join(project.notes)
-    bump(root, "patch")
-    assert 'version = "1.2.3"' in read(root, "native/Cargo.toml")  # untouched until declared
+    with pytest.raises(AutoversionerError) as err:
+        bump(root, "patch")  # a nested manifest that names the version is refused until it is declared
+    assert err.value.code == "unlisted" and "native/Cargo.toml:3" in str(err.value)
+    assert 'version = "1.2.3"' in read(root, "native/Cargo.toml")
     root2 = make({"pyproject.toml": PYPROJECT + '\n[[tool.autoversioner.manifest]]\npath = "native/Cargo.toml"\nreason = "binary"\n'})
     assert any(p.path == "native/Cargo.toml" for p in detect(root2).mirrors)
 
