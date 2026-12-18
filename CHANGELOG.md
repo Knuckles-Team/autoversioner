@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [25.1.1] - 2026-12-18
+
 - `bump --commit` writes the commit's trailer paragraph itself: a configurable list, by default `Spec: none (release bump made by autoversioner)`. The default subject is `chore(release): v1.2.3`.
 
 ## [25.1.0] - 2026-12-18
