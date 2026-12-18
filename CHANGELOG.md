@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [25.1.0] - 2026-12-18
+
 - A bump reads the whole tree and refuses, with file and line, when an older version remains that no place rewrites and no declared exclusion covers.
 - A version is matched as a whole token, so `1.2.3` is not found in `1.2.30` or `1.2.3.1`.
 - `check` reports every stale older version in the tree and exits 1.
