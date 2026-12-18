@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `bump --commit` writes the commit's trailer paragraph itself: a configurable list, by default `Spec: none (release bump made by autoversioner)`. The default subject is `chore(release): v1.2.3`.
+
 ## [25.1.0] - 2026-12-18
 
 - A bump reads the whole tree and refuses, with file and line, when an older version remains that no place rewrites and no declared exclusion covers.

@@ -34,6 +34,16 @@
 | `write-failed`, `git-failed` | The system refused; originals were restored. |
 | `no-dependency` | The dependency named for `range` is declared nowhere. |
 
+## The bump commit
+
+`bump --commit` writes the subject and then one trailer paragraph, by default `Spec: none (release bump made by autoversioner)`.
+A repository sets its own lines, for example a co-author, and a trailer the message already has is not repeated:
+
+```toml
+[tool.autoversioner.commit]
+trailers = ["Spec: none (release bump made by autoversioner)", "Co-Authored-By: Name <name@example.test>"]
+```
+
 ## Every older version
 
 After a plan, the tool reads every file git tracks or would add and refuses the change when the previous version

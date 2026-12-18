@@ -48,6 +48,7 @@ class Project:
     extras: tuple[Place, ...] = ()
     notes: tuple[str, ...] = ()
     tag_prefix: str = "v"
+    trailers: tuple[str, ...] = ("Spec: none (release bump made by autoversioner)",)  # lines of the commit's trailer paragraph
 
     def to_dict(self) -> dict[str, Any]:
         return as_dict(self)

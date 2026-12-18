@@ -6,6 +6,7 @@ import contextlib
 import datetime
 import hashlib
 import os
+import re
 import shutil
 import tempfile
 from collections.abc import Iterable
@@ -272,7 +273,7 @@ def apply(
     originals = _write_all(root, plan_)
     sha = None
     if commit:
-        subject = message or (f"chore(release): {plan_.new}" if plan_.kind == "version" else f"chore(deps): range to {plan_.new}")
+        subject = _commit_message(plan_, message)
         try:
             sha = git.commit(root, [e.path for e in plan_.edits], subject)
         except AutoversionerError as exc:
@@ -286,6 +287,19 @@ def apply(
         except AutoversionerError as exc:
             raise AutoversionerError(exc.code, f"the commit {sha} was made but: {exc.message}", exc.path) from exc
     return Receipt(str(root), plan_.old, plan_.new, tuple(sorted(e.path for e in plan_.edits)), sha, tag_name if tag else None)
+
+
+def _commit_message(plan_: Plan, message: str | None) -> str:
+    """The subject (or the caller's message), then the configured trailers in one paragraph; one already present is not repeated."""
+    prefix = plan_.project.tag_prefix
+    text = (message or (f"chore(release): {prefix}{plan_.new}" if plan_.kind == "version" else f"chore(deps): range to {plan_.new}")).rstrip("\n")
+    present = {line.split(":", 1)[0].lower() for line in text.splitlines() if ": " in line}
+    missing = [line for line in plan_.project.trailers if line.split(":", 1)[0].lower() not in present]
+    if not missing:
+        return text
+    last = text.rsplit("\n\n", 1)[-1].splitlines()
+    joins_trailers = "\n\n" in text and all(re.match(r"^[A-Za-z][A-Za-z0-9-]*: ", line) for line in last)
+    return text + ("\n" if joins_trailers else "\n\n") + "\n".join(missing)
 
 
 def bump(root: str | Path, target: str, **options: object) -> Receipt:

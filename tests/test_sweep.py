@@ -283,3 +283,36 @@ def test_other_lock_files_are_read_never_skipped(make, name, ours, command):
     root = make({"pyproject.toml": PYPROJECT, name: ours})
     error = refused(root)
     assert error.code == "unlisted" and error.details[0].path == name and command in str(error)
+
+
+def _trailers_of(root: Path) -> list[str]:
+    return git(root, "log", "-1", "--format=%(trailers:only,unfold)").splitlines()
+
+
+# spec: AUTOVERSIONER-ENGINE-R001.25
+def test_a_bump_commit_carries_the_default_spec_trailer_in_one_paragraph(make):
+    root = _hook_repo(make, "#!/bin/sh\nexit 0\n")
+    bump(root, "patch", commit=True)
+    assert git(root, "log", "-1", "--format=%B") == "chore(release): v1.2.4\n\nSpec: none (release bump made by autoversioner)"
+    assert [line for line in _trailers_of(root) if line] == ["Spec: none (release bump made by autoversioner)"]
+
+
+# spec: AUTOVERSIONER-ENGINE-R001.25
+def test_configured_trailers_share_one_paragraph_with_the_spec_line(make):
+    cfg = '\n[tool.autoversioner.commit]\ntrailers = ["Spec: none (release)", "Co-Authored-By: Name <n@e.test>"]\n'
+    root = make({"pyproject.toml": PYPROJECT + cfg, "uv.lock": UV_LOCK})
+    git(root, "init", "-q", "-b", "main")
+    git(root, "-c", "user.name=t", "-c", "user.email=t@e.test", "add", "--", "pyproject.toml", "uv.lock")
+    git(root, "-c", "user.name=t", "-c", "user.email=t@e.test", "commit", "-q", "-m", "init")
+    bump(root, "patch", commit=True, message="chore(release): custom")
+    assert git(root, "log", "-1", "--format=%B") == "chore(release): custom\n\nSpec: none (release)\nCo-Authored-By: Name <n@e.test>"
+    assert [line for line in _trailers_of(root) if line] == ["Spec: none (release)", "Co-Authored-By: Name <n@e.test>"]
+
+
+# spec: AUTOVERSIONER-ENGINE-R001.25
+def test_a_trailer_the_message_already_has_is_not_repeated_and_a_bad_declaration_is_refused(make):
+    root = _hook_repo(make, "#!/bin/sh\nexit 0\n")
+    bump(root, "patch", commit=True, message="chore(release): x\n\nSpec: AUTOVERSIONER-ENGINE-R001.1")
+    assert git(root, "log", "-1", "--format=%B") == "chore(release): x\n\nSpec: AUTOVERSIONER-ENGINE-R001.1"
+    (root / "pyproject.toml").write_text(PYPROJECT.replace("1.2.3", "1.2.4") + '\n[tool.autoversioner.commit]\ntrailers = ["no colon here"]\n')
+    assert refused(root).code == "malformed"

@@ -26,3 +26,4 @@ Governing spec: [spec.md](spec.md). Design: [plan.md](plan.md). Rows: [requireme
 - [ ] T022 [US3] AUTOVERSIONER-ENGINE-R001.22 A commit follows its hooks and a tag follows its commit.
 - [ ] T023 [US3] AUTOVERSIONER-ENGINE-R001.23 Check reports a stale older version anywhere.
 - [ ] T024 [US3] AUTOVERSIONER-ENGINE-R001.24 Every spelling and every package of one repository is covered.
+- [ ] T025 [US3] AUTOVERSIONER-ENGINE-R001.25 A bump commit passes the commit rules unaided.

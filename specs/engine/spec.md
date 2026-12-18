@@ -57,7 +57,7 @@ A maintainer cuts a release. The previous version may sit in a file nobody liste
 - **FR-005**: A version tag publishes the package and a push to main publishes nothing. Rows: `AUTOVERSIONER-ENGINE-R001.16`.
 - **FR-006**: A version is compared with the released versions before it is published. Rows: `AUTOVERSIONER-ENGINE-R001.17`.
 - **FR-007**: The tool finds every occurrence of the previous version in the whole tree, by type, and refuses what nothing rewrites. Rows: `AUTOVERSIONER-ENGINE-R001.18`, `AUTOVERSIONER-ENGINE-R001.19`, `AUTOVERSIONER-ENGINE-R001.20`, `AUTOVERSIONER-ENGINE-R001.21`, `AUTOVERSIONER-ENGINE-R001.24`.
-- **FR-008**: A commit follows its hooks, a tag follows its commit, and check reports stale versions. Rows: `AUTOVERSIONER-ENGINE-R001.22`, `AUTOVERSIONER-ENGINE-R001.23`.
+- **FR-008**: A commit follows its hooks, a tag follows its commit, and check reports stale versions. Rows: `AUTOVERSIONER-ENGINE-R001.22`, `AUTOVERSIONER-ENGINE-R001.23`, `AUTOVERSIONER-ENGINE-R001.25`.
 
 ## Success Criteria
 

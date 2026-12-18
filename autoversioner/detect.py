@@ -343,6 +343,21 @@ def _config(py: _Toml | None, pkg_json: dict[str, Any] | None, cargo: dict[str, 
     return cfg
 
 
+_TRAILER = re.compile(r"^[A-Za-z][A-Za-z0-9-]*: \S.*$")
+DEFAULT_TRAILERS = ("Spec: none (release bump made by autoversioner)",)
+
+
+def _trailers(cfg: dict[str, Any]) -> tuple[str, ...]:
+    """The commit's trailer lines from ``[commit] trailers``: ``Key: value`` each, in one paragraph. Absent means the default Spec line."""
+    commit = cfg.get("commit", {})
+    if not isinstance(commit, dict):
+        raise AutoversionerError("malformed", "the commit configuration must be a table")
+    lines = commit.get("trailers", list(DEFAULT_TRAILERS))
+    if not isinstance(lines, list) or not all(isinstance(line, str) and _TRAILER.match(line) for line in lines):
+        raise AutoversionerError("malformed", "commit trailers must be a list of 'Key: value' lines")
+    return tuple(lines)
+
+
 def _glob(pattern: str) -> re.Pattern[str]:
     """``*`` stays inside one path segment, ``**/`` crosses segments, ``?`` is one character."""
     out, i = "", 0
@@ -534,6 +549,7 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
             seen.add(key)
             unique.append(slot)
     prefix = str(cfg.get("tag-prefix", "v"))
+    trailers = _trailers(cfg)
     places: dict[tuple[str, str, str], list[Slot]] = {}
     for slot in unique:
         places.setdefault((slot.path, slot.kind, slot.role), []).append(slot)
@@ -568,6 +584,7 @@ def inspect(tree: Tree, root_label: str = ".") -> Inspection:
         extras=tuple(extras),
         notes=tuple(notes),
         tag_prefix=prefix,
+        trailers=trailers,
     )
     problems: list[str] = []
     for slot in unique[1:]:
